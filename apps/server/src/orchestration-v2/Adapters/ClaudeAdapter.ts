@@ -40,6 +40,10 @@ import {
   detachClaudeCompactionTasks,
   isUnusedClaudeCompaction,
 } from "./claudePreparedCompaction.ts";
+import {
+  claudeContextBreakdown,
+  type ClaudeContextUsageSummary,
+} from "./claudeContextBreakdown.ts";
 
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
@@ -136,6 +140,7 @@ import {
   type OrchestrationV2ProviderRetry,
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
+  type OrchestrationV2ContextBreakdown,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2UserInputQuestion,
@@ -370,6 +375,11 @@ function claudeProviderTurnTokenUsage(
   const outputTokens = optionalClaudeUsageTokenCount(sample.output_tokens) ?? 0;
   const cachedInputTokens = optionalClaudeUsageTokenCount(sample.cache_read_input_tokens) ?? 0;
   const promptCacheTtlMs = claudePromptCacheTtlMs(usage.cache_creation);
+  // Claude caches tool definitions for 5 minutes even when the rest of the prompt gets an hour.
+  const promptCacheShortestTtlMs =
+    promptCacheTtlMs === 60 * 60_000 && (usage.cache_creation?.ephemeral_5m_input_tokens ?? 0) > 0
+      ? 5 * 60_000
+      : undefined;
   // The cache lifetime starts with the request, not when its response ends.
   const promptCacheExpiresAt =
     promptCacheTtlMs === undefined || requestedAt === undefined
@@ -383,6 +393,7 @@ function claudeProviderTurnTokenUsage(
     outputTokens,
     reasoningOutputTokens: 0,
     ...(promptCacheTtlMs === undefined ? {} : { promptCacheTtlMs }),
+    ...(promptCacheShortestTtlMs === undefined ? {} : { promptCacheShortestTtlMs }),
     ...claudeAutoCompactThreshold(autoCompactWindow, maxTokens),
     ...(promptCacheExpiresAt === undefined ? {} : { promptCacheExpiresAt }),
     updatedAt,
@@ -1005,6 +1016,11 @@ export interface ClaudeAgentSdkQuerySession {
   }) => Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
   /** Where Claude auto-compacts this session, or undefined with auto-compaction off. */
   readonly autoCompactThreshold?: Effect.Effect<number | undefined, ClaudeAgentSdkQueryRunnerError>;
+  /** Claude Code's local estimate of what fills the context; never the networked "full" count. */
+  readonly contextUsageSummary?: Effect.Effect<
+    ClaudeContextUsageSummary,
+    ClaudeAgentSdkQueryRunnerError
+  >;
   readonly claimBackgroundCompaction?: Effect.Effect<boolean>;
   readonly listPermissionRules: Effect.Effect<
     ReadonlyArray<ClaudePermissionRule>,
@@ -2501,6 +2517,11 @@ export const makeLayerQueryRunner = (
               Effect.orElseSucceed(() => false),
             ),
           ),
+          // "summary", never the default "full": full counts each category with the token-count API.
+          contextUsageSummary: Effect.tryPromise({
+            try: () => queryRuntime.getContextUsage({ detail: "summary" }),
+            catch: (cause) => queryRunnerError(cause, "getContextUsage"),
+          }),
           // The summary answers from the last response and local estimates, without API calls.
           autoCompactThreshold: Effect.tryPromise({
             try: () => queryRuntime.getContextUsage({ detail: "summary" }),
@@ -10545,6 +10566,35 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           return liveQuery;
         });
 
+        // The last breakdown each native session reported, shown while its process is idle or busy.
+        const contextBreakdowns = new Map<string, OrchestrationV2ContextBreakdown>();
+        const contextBreakdown = Effect.fn("ClaudeAdapter.contextBreakdown")(function* (
+          providerThread: OrchestrationV2ProviderThread,
+        ) {
+          const nativeId = providerThread.nativeThreadRef?.nativeId;
+          if (nativeId == null) return null;
+          const key = resolveAdoptedNativeThreadId(nativeId);
+          const cached = contextBreakdowns.get(key) ?? null;
+          const liveQuery = yield* liveQueryForThread(providerThread).pipe(Effect.option);
+          if (Option.isNone(liveQuery) || liveQuery.value.query.contextUsageSummary === undefined) {
+            return cached;
+          }
+          // A running compaction rewrites the context; the last breakdown stands until it ends.
+          if ((yield* Ref.get(activeTurn))?.compaction?.status === "running") return cached;
+          // A slow or failed answer never holds the caller; it keeps the last one.
+          const usage = yield* liveQuery.value.query.contextUsageSummary.pipe(
+            Effect.timeout("5 seconds"),
+            Effect.option,
+          );
+          if (Option.isNone(usage)) return cached;
+          const breakdown = claudeContextBreakdown(
+            usage.value,
+            DateTime.formatIso(yield* DateTime.now),
+          );
+          contextBreakdowns.set(key, breakdown);
+          return breakdown;
+        });
+
         /** Claude reports a server that needs a sign-in only in its status, which settles after start. */
         const reportMcpStartupFailures = Effect.fn("ClaudeAdapter.reportMcpStartupFailures")(
           function* (liveQuery: ClaudeLiveQueryContext, context: ActiveClaudeTurnContext) {
@@ -17606,6 +17656,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           prepareCompaction,
           applyPreparedCompaction,
           discardPreparedCompaction,
+          contextBreakdown,
           compactionThreshold: (nativeThreadId: string) =>
             backgroundCompactionEnabled.pipe(
               Effect.map((enabled) =>

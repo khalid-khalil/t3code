@@ -238,6 +238,8 @@ export type SidebarListItem =
       readonly group?: string;
       /** A member of a collapsed group. It keeps its place in the order and draws no row. */
       readonly hidden?: true;
+      /** The row this one shows indented under; drags treat the two as one block. */
+      readonly nestedUnder?: string;
     }
   | {
       /** A thread group's heading. Its members follow it. */
@@ -304,6 +306,34 @@ export function resolveSidebarDropTarget(
   activeKey: string,
   overId: string,
 ): SidebarDropTarget | null {
+  const nestedUnder = (item: SidebarListItem | undefined) =>
+    item?.kind === "thread" ? item.nestedUnder : undefined;
+  if (!items.some((item) => nestedUnder(item) !== undefined)) {
+    return resolveFlatSidebarDropTarget(items, activeKey, overId, false);
+  }
+  // Nested rows hold no place of their own: their keys keep the un-nested order, which nesting
+  // hides. A drop over one lands after its parent's block, in either direction.
+  const active = items.find((item) => sidebarListItemId(item) === activeKey);
+  const over = items.find((item) => sidebarListItemId(item) === overId);
+  const flat = items.filter((item) => item === active || nestedUnder(item) === undefined);
+  const overParent = nestedUnder(over);
+  const target =
+    overParent === undefined
+      ? resolveFlatSidebarDropTarget(flat, activeKey, overId, false)
+      : resolveFlatSidebarDropTarget(flat, activeKey, overParent, true);
+  // A nested row moves only to another section; in its own, nesting would pull it straight back.
+  if (target && active?.kind === "thread" && active.nestedUnder !== undefined) {
+    return target.section === active.section && !target.stays ? null : target;
+  }
+  return target;
+}
+
+function resolveFlatSidebarDropTarget(
+  items: readonly SidebarListItem[],
+  activeKey: string,
+  overId: string,
+  afterOver: boolean,
+): SidebarDropTarget | null {
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
   const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
   const active = items[activeIndex];
@@ -314,7 +344,11 @@ export function resolveSidebarDropTarget(
   const block = items.slice(activeIndex, end);
   const rest = [...items.slice(0, activeIndex), ...items.slice(end)];
   const down = overIndex > activeIndex;
-  let at = down ? Math.max(activeIndex, overIndex - block.length + 1) : overIndex;
+  let at = down
+    ? Math.max(activeIndex, overIndex - block.length + 1)
+    : afterOver && overIndex !== activeIndex
+      ? overIndex + 1
+      : overIndex;
   const prior = rest[at - 1];
   if (active.kind === "group") {
     const host = prior?.kind === "marker" ? undefined : prior?.group;

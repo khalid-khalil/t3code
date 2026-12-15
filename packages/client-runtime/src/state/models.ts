@@ -250,6 +250,11 @@ export interface EnvironmentThreadShell {
   readonly activeOrderKey: string | null;
   readonly activeOrderAt?: string | null;
   readonly group?: OrchestrationV2ThreadShell["group"];
+  /** The thread the user put this one under; see `deriveThreadCoordinationView`. */
+  readonly coordination?: {
+    readonly coordinatorThreadId: ThreadId;
+    readonly setAt: string;
+  } | null;
   readonly pullRequests: ReadonlyArray<import("@t3tools/contracts").ThreadPullRequestLink>;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null;
@@ -440,6 +445,14 @@ export function presentThreadShell(
       ? {}
       : { activeOrderAt: nullableIso(thread.activeOrderAt) }),
     ...(thread.group ? { group: thread.group } : {}),
+    ...(thread.coordination
+      ? {
+          coordination: {
+            coordinatorThreadId: thread.coordination.coordinatorThreadId,
+            setAt: iso(thread.coordination.setAt),
+          },
+        }
+      : {}),
     ...(thread.lastVisitedAt === undefined
       ? {}
       : { lastVisitedAt: nullableIso(thread.lastVisitedAt) }),

@@ -8173,6 +8173,9 @@
   "37217296b2d03faf": "プロジェクトに移動…",
   "73b1134b02efda15": "別のマシンで続ける…",
   "be9c6f9e4e9bd781": "プロジェクトに変換",
+  "96f25035d567c6fd": "次の下に表示…",
+  "ec2be878a2a6357b": "トップレベルに表示",
+  "ea0f55d24c4620cf": "配置をリセット",
   "662e3aee2fab6995": "自動対応済みの動作",
   "b342eb56e62beedd": "設定に従う",
   "8f769eaef1b7d7e8": "しない",
@@ -9995,6 +9998,9 @@
   "0e88ab9f5175886c": [["item"], " を ", ["target"], " に置きました。"],
   "01c4c228140e4c4d": [["name"], " を移動"],
   "3ed9c97f8d57c3ee": "スレッドの詳細",
+  "b8cac8f6837f6c48": "Breakdown",
+  "4663ac5032e062ab": "Claude has not reported what fills this session's context yet. It answers while its session is open.",
+  "f338c37346fa29aa": [["provider"], " does not report what fills its context."],
   "43c5fbd02c6f330a": "表示を減らす",
   "28d123ab4d64cf98": [
     "さらに ",
@@ -10004,6 +10010,19 @@
     },
     " 件を表示"
   ],
+  "df31314745d41230": "Coordination was not changed",
+  "8ccd591b1f23a1b8": "Coordination change undone",
+  "968061b7f0ef1da1": ["Coordination · ", ["count"], " new"],
+  "dc7a4e66f1716fa4": "Coordination",
+  "75cab28b162da3e8": ["Coordinated by ", ["title"]],
+  "e30c573b75a7ae14": "Coordinator deleted",
+  "6149784c6bed8764": "Coordinated by another thread",
+  "efbed0a54d0968db": "Removed from coordination",
+  "8e7a9cc96c1ebcbd": "Remove from coordination",
+  "d1b551cab1c69029": "Coordinate under…",
+  "f18627256a900579": "Coordinated threads",
+  "0475363ab0dea4b0": "New",
+  "4a02e3d2e387775e": "Only the 500 most recently active coordinated threads are listed.",
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -10020,6 +10039,9 @@
   "6db1a671fe0d556c": "マシンの負荷",
   "a249c54a2e2de3b4": "CPU",
   "15166c1be00d83be": "利用不可",
+  "514fb0e3d09c5d69": ["Outdated estimate from ", ["time"]],
+  "2c99eb7d7627c440": ["Estimated by Claude Code at ", ["time"]],
+  "ab7bc0bfae8b165f": "Context breakdown estimated by Claude Code",
   "9086c514bf648d6b": [["count"], " 個の CPU"],
   "84abaaf04253aea5": "処理が空き CPU またはディスクを待っているため、エージェントの動作が遅くなっています。",
   "74e11fa4858279e7": "メモリ",
@@ -10199,6 +10221,32 @@
   ],
   "159ddd0d146a0f22": "監視中: チェックの完了、コメントの追加、ブランチの競合が発生するとエージェントが起動します。クリックすると停止します。",
   "1cbc8b5db51b4c77": "マージ",
+  "746f47c3588e9f3a": "Unknown provider",
+  "120e4422fb42a3e9": "This provider",
+  "bc1d995674a0d192": "Will try to resume",
+  "cfe19ada5b4ba934": "New session with summary",
+  "bec0ce02dbe320ab": "Starts fresh",
+  "4487a1165823ae73": "Provider unavailable",
+  "1e0fe338f70056cc": "Session ended",
+  "a5bbe5508e7b11a9": "May not resume",
+  "e4b128b84298b7fc": "No session yet",
+  "8885656838742a3e": "T3's records point at a provider session the next message can resume. T3 has not checked that the provider still has it.",
+  "cd73c8534f3a0337": "The next message starts another provider session and hands it a summary of this one.",
+  "a8c3641d2ee2ecdf": "/clear is armed: the next message starts without the earlier conversation.",
+  "4deb925760f39e5f": [
+    ["provider"],
+    " is disabled or unavailable, so the session cannot resume until it is back."
+  ],
+  "3051889519ba70ec": "The provider session was closed. The next message starts a new one.",
+  "4f9c70703a4ed4d7": "The provider session last ended with an error. Whether it resumes is decided when the next turn starts.",
+  "43513ab36d9a3b17": "No provider session has started for this thread yet.",
+  "24f629a93672a30b": "No turn yet",
+  "525ec0d650c9b405": ["Likely warm until about ", ["time"]],
+  "1fd881edbf4baf6f": ["Partly warm until about ", ["time"]],
+  "b3dbe79160fe236e": ["Expiring about ", ["time"]],
+  "3cf7aae93940c0b5": "Likely expired",
+  "bccf6145d00a9195": "Not used by next message",
+  "1853dd60f06f1a58": "Won't apply: new model",
   "9f6da3c4955bdd3a": "未着手",
   "8e87a705b94895b2": "実行中",
   "923f23c203c37117": "タスク",
@@ -10840,7 +10888,10 @@
   "aa3c0b142e86e0b7": "変更",
   "89b47ad6c14843e3": "サーバー",
   "bc3eb65b3b8e1dd9": "系譜",
+  "e475b278332fb3f1": "Coordination",
+  "c68423e65a0a85b7": "Outputs",
   "ae019410a77801db": "エージェントのタスク",
+  "422d5f68437d8035": "Session",
   "8adb8d5bf0dd8021": "マシンの負荷",
   "65ffeb57c792abf4": "系譜とサイドチャット",
   "be81ceabbb653b72": [["label"], " を編集中"],
@@ -11623,6 +11674,17 @@
   "a7f7db481296601d": "インストール済み",
   "010a240f0d18e933": "バージョンはまだ確認されていません。",
   "ba30007427030d21": "なし",
+  "43f48f300a69c922": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " background task will report into the next turn."],
+        "other": [["count"], " background tasks will report into the next turn."]
+      }
+    ]
+  ],
+  "7ccc7f7b29d2b8a3": "No background tasks are running.",
   "4c34950054e6bfaf": "グレースケール",
   "4616108b82f69568": "赤 / 緑 (1 型色覚)",
   "1d1ad81fc523bcc6": "緑 / 赤 (2 型色覚)",
@@ -11674,6 +11736,18 @@
   "b4a42c255cfd77b7": "通知テキスト",
   "e17631514b1249e7": "送信",
   "abf353ad9fc0ef97": "不明",
+  "7092c869d17314a7": [["percent"], "% hit last turn"],
+  "86a6975200a5ecd3": "Estimated from the cache lifetime the last request reported, counted from when its reply began, so the real expiry is a little earlier. Not checked with the provider.",
+  "7ea33bdb2ab73796": "The next message goes to a new provider session, which starts without this cache.",
+  "abbe871633ea840d": "The next message uses a different model, which cannot read this model's cache.",
+  "22de4efd1389c6bd": "The last request wrote no new cache entry, so no lifetime was reported. Reading the cache refreshes it, but T3 cannot tell for how long.",
+  "0f8b957cb48a49a9": [["provider"], " reports cache hits, not how long it keeps a cache."],
+  "d576013a3e7faad3": [
+    "Tool definitions are cached for 5 minutes, so after that only the rest of the prompt stays cached, until about ",
+    ["time"],
+    "."
+  ],
+  "7bdbf6671e6d62b8": "Tool definitions were cached for 5 minutes and have expired. The rest of the prompt may still be cached.",
   "0765135698602fa1": "緯度",
   "36a71e4aa21e0b7a": "経度",
   "90487122b9954f87": "位置のプリセット",
@@ -13021,9 +13095,15 @@
   "3e42814d5a07cf27": "リンク",
   "2fa87a620c5db1e0": "プルリクエストをリンク",
   "d623762e04508b76": [
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " が ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " へのマージを希望しています"
   ],
   "0c29d9cc83d6b7a4": "メンテナーのアクセス設定を保存できませんでした",
@@ -14477,7 +14557,14 @@
   "90084d8fffa782d8": "あなたがリンク",
   "d7ed527e069220cf": "このスレッドから作成",
   "8f6d43742110dd63": "エージェントがリンク",
-  "a3d03da7c8b9912e": [{ "i": 1, "v": "v" }, " ", "にリンク"],
+  "a3d03da7c8b9912e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "にリンク"
+  ],
   "3b86a20ad2f01d95": "スタックで検出",
   "edd5611a96a67013": "除外済み",
   "3d6039f3e56f6448": "ホストの状態を待っています",
@@ -14509,8 +14596,24 @@
   "4b45e056cfaefaf6": "スレッドから除外",
   "5f029a6440de2840": "リンクされた項目を利用できません",
   "f4c3f09d10b451b3": "スレッドの環境を利用できません。",
-  "d2645d42c8609ac7": [["count", "plural", { "other": [["count"], " 件リンク済み"] }]],
-  "5b244ccb8a5d771e": [["count", "plural", { "other": [["count"], " 件オープン"] }]],
+  "d2645d42c8609ac7": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件リンク済み"]
+      }
+    ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件オープン"]
+      }
+    ]
+  ],
   "106c1bf3308a8c33": "監視中: チェックの完了、コメントの追加、ブランチの競合が発生するとエージェントが起動します",
   "15a560968264b0ed": "開く",
   "a4e0e1e0bad3dcd8": "リンクされたプルリクエストはありません",
@@ -15160,7 +15263,15 @@
   "e05df18a60c4310e": "共有ポリシー",
   "1a242d5421628927": "購読した間隔が経過した後に、バックグラウンド作業を実行してよいかを制御します。",
   "77fdf9a4e5c0285d": "リモートブランチの状態をバックグラウンドで更新します。",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "秒"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "プロバイダーの状態確認の間隔",
   "bae66b38e31db722": "プロバイダーの利用可否、バージョン、認証状態を更新します。モデルカタログの更新はプロバイダーの更新確認に従います。",
   "4105164e21ea3baf": "ホストの電源モニター",
@@ -17603,6 +17714,34 @@
   "8d60a0a27c146cab": "アイドル",
   "2cca418a60f63106": "アクティブ",
   "e55b6868eba798d4": "セッション",
+  "9748879122572bcc": "Resume",
+  "ef2a40101aaca75f": "Prompt cache",
+  "1e376e401c003674": ["Last turn read ", ["percent"], "% of its input from cache."],
+  "7660a668ac953dd8": "Providers offer no way to keep a cache warm without sending a turn.",
+  "e05c0a82dfbc26f2": "Tokens",
+  "48dac8c3a249d8b8": [["count"], " tokens across this thread's provider turns"],
+  "7b886f2a7301dcf0": ["Input: ", ["count"]],
+  "88952d77c5e2ac49": ["Cache reads: ", ["count"]],
+  "4127148813794b6a": ["Cache writes: ", ["count"]],
+  "77788154c2358e18": ["Output: ", ["count"], ", ", ["reasoning"], " reasoning"],
+  "0a632e1e038aa79d": ["Output: ", ["count"]],
+  "cc6a8fc4f6f7c5ce": ["Subagents and compaction: ", ["count"]],
+  "85085a45ba1a5b86": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " turn reported usage only in part, so the total is a minimum."],
+        "other": [["count"], " turns reported usage only in part, so the total is a minimum."]
+      }
+    ]
+  ],
+  "88115a8da0bbd620": "Delegated tasks are counted in their own threads.",
+  "1fc8392dd073676d": "API equivalent",
+  "2617c162c48694c2": ["API equivalent, ", ["provider"]],
+  "06c23b47564ff401": "Est. cost",
+  "e246e4cd768107f8": ["Est. cost, ", ["provider"]],
+  "5b94ee79cfc2f548": "…",
   "b0e31fd17b86d6cb": "一時停止中",
   "9119efe941b9fc8c": "ロック中",
   "70088606cb5fb2ec": "ロック解除",
@@ -21179,6 +21318,28 @@
   "2bebb2c9c65ced7b": "T3 Code では ChatGPT 接続の上限を表示できません。使用量は ChatGPT で確認するか、Codex CLI のサブスクリプションログインを使用するとここに上限が表示されます。",
   "d57eef71f53204b9": "コスト",
   "794c799ae95f95cd": "価格不明",
+  "c947d7d795dc4962": "Not a bill. Your subscription covers these requests.",
+  "a852710b37694f6f": "A lower-bound estimate at list prices, not a bill.",
+  "3887b3b12d467fe5": [
+    "Not a bill. ",
+    ["provider"],
+    " usage is covered by your subscription; this is the least the same tokens would cost at API list prices."
+  ],
+  "55940517901a8fe8": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. Your provider's invoice is what you pay."
+  ],
+  "f82077359c92c0e4": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. T3 does not know how this login is billed."
+  ],
+  "e7f0fabac8aeca6a": "No saved price for these models. Open Usage to load prices.",
+  "76418a9e7f8c323b": [["count"], " tokens could not be priced and are left out."],
+  "4c81d7518ae94421": "A lower bound: long-context and priority surcharges are left out, and every cache write is priced at the 5-minute rate.",
+  "15d8d7fd143ce261": ["Prices saved ", ["date"], "."],
+  "44bfdd02a7acc42e": "Background",
   "f22f04439026c7a9": "トークン",
   "ccc3d1ee721610e0": "100 万トークンあたり",
   "d2ab31a194e6bdba": "キャッシュヒット",
@@ -22109,6 +22270,9 @@
   "dad537d19fd2b20d": [["total"], " 中 ", ["free"], " 空き"],
   "5e392fe6184a9cfd": [["percent"], "% 使用中"],
   "41301931ddd142c7": [["total"], " 中 ", ["used"], " 使用中、空き ", ["free"]],
+  "a6f46b3ff310dda8": "Outputs",
+  "c491cf9bb5c4a95b": "This image has no preview yet.",
+  "f53b7ae3875b7c0f": "Outputs in earlier, unloaded history are not listed.",
   "8c4d63afc3ec27fc": "ディスク空き容量が少なくなっています",
   "efe351f7ec99eea8": "この応答を読み上げられませんでした。",
   "15dd6ee655517763": "読み上げを再開できませんでした。",
@@ -22470,10 +22634,22 @@
   "99787fcc8906b220": "絵文字",
   "9f218771174cc38d": "モノグラム",
   "d181b3bad4079daa": [
-    ["count", "plural", { "other": [["count"], " 件の T3 フィードバックを作成しました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件の T3 フィードバックを作成しました"]
+      }
+    ]
   ],
   "e7c9da1231bedb7a": [
-    ["count", "plural", { "other": [["count"], " 件の T3 フィードバックの作成を試みました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件の T3 フィードバックの作成を試みました"]
+      }
+    ]
   ],
   "99d5c1ebf7b55fa5": [
     [
@@ -22490,10 +22666,22 @@
     ]
   ],
   "7691b8f075264bbf": [
-    ["count", "plural", { "other": ["T3 ツールを ", ["count"], " 回検索しました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 ツールを ", ["count"], " 回検索しました"]
+      }
+    ]
   ],
   "8da6d26f2524bdc3": [
-    ["count", "plural", { "other": ["T3 ツールの検索を ", ["count"], " 回試みました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 ツールの検索を ", ["count"], " 回試みました"]
+      }
+    ]
   ],
   "0bbbf11cb77ddc50": [
     [

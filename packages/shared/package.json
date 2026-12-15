@@ -496,6 +496,10 @@
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
     },
+    "./threadCoordination": {
+      "types": "./src/threadCoordination.ts",
+      "import": "./src/threadCoordination.ts"
+    },
     "./desktopAppControl": {
       "types": "./src/desktopAppControl.ts",
       "import": "./src/desktopAppControl.ts"

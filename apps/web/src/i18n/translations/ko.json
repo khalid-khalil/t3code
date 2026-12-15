@@ -7818,7 +7818,15 @@
       "plural",
       {
         "other": [
-          ["term", "select", { "cr": "변경 요청", "mr": "병합 요청", "other": "풀 리퀘스트" }],
+          [
+            "term",
+            "select",
+            {
+              "cr": "변경 요청",
+              "mr": "병합 요청",
+              "other": "풀 리퀘스트"
+            }
+          ],
           " ",
           ["count"],
           "개"
@@ -8072,6 +8080,9 @@
   "37217296b2d03faf": "프로젝트로 이동…",
   "73b1134b02efda15": "다른 머신에서 계속…",
   "be9c6f9e4e9bd781": "프로젝트로 전환",
+  "96f25035d567c6fd": "다음 아래에 표시…",
+  "ec2be878a2a6357b": "최상위에 표시",
+  "ea0f55d24c4620cf": "위치 초기화",
   "662e3aee2fab6995": "자동 정리 동작",
   "b342eb56e62beedd": "설정 따르기",
   "8f769eaef1b7d7e8": "안 함",
@@ -9874,6 +9885,9 @@
   "0e88ab9f5175886c": [["item"], "을(를) ", ["target"], "에 놓았습니다."],
   "01c4c228140e4c4d": [["name"], " 이동"],
   "3ed9c97f8d57c3ee": "스레드 세부 정보",
+  "b8cac8f6837f6c48": "Breakdown",
+  "4663ac5032e062ab": "Claude has not reported what fills this session's context yet. It answers while its session is open.",
+  "f338c37346fa29aa": [["provider"], " does not report what fills its context."],
   "43c5fbd02c6f330a": "간략히 보기",
   "28d123ab4d64cf98": [
     {
@@ -9882,6 +9896,19 @@
     },
     "개 더 보기"
   ],
+  "df31314745d41230": "Coordination was not changed",
+  "8ccd591b1f23a1b8": "Coordination change undone",
+  "968061b7f0ef1da1": ["Coordination · ", ["count"], " new"],
+  "dc7a4e66f1716fa4": "Coordination",
+  "75cab28b162da3e8": ["Coordinated by ", ["title"]],
+  "e30c573b75a7ae14": "Coordinator deleted",
+  "6149784c6bed8764": "Coordinated by another thread",
+  "efbed0a54d0968db": "Removed from coordination",
+  "8e7a9cc96c1ebcbd": "Remove from coordination",
+  "d1b551cab1c69029": "Coordinate under…",
+  "f18627256a900579": "Coordinated threads",
+  "0475363ab0dea4b0": "New",
+  "4a02e3d2e387775e": "Only the 500 most recently active coordinated threads are listed.",
   "35e3215e8ad8e268": ["이슈 ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -9898,6 +9925,9 @@
   "6db1a671fe0d556c": "머신 부하",
   "a249c54a2e2de3b4": "CPU",
   "15166c1be00d83be": "사용할 수 없음",
+  "514fb0e3d09c5d69": ["Outdated estimate from ", ["time"]],
+  "2c99eb7d7627c440": ["Estimated by Claude Code at ", ["time"]],
+  "ab7bc0bfae8b165f": "Context breakdown estimated by Claude Code",
   "9086c514bf648d6b": ["CPU ", ["count"], "개"],
   "84abaaf04253aea5": "작업이 여유 CPU나 디스크를 기다리고 있어 에이전트가 느리게 실행됩니다.",
   "74e11fa4858279e7": "메모리",
@@ -10052,6 +10082,32 @@
   ],
   "159ddd0d146a0f22": "지켜보는 중: 검사가 끝나거나, 누군가 댓글을 달거나, 브랜치가 충돌하면 에이전트가 깨어납니다. 클릭하여 중지하세요.",
   "1cbc8b5db51b4c77": "병합",
+  "746f47c3588e9f3a": "Unknown provider",
+  "120e4422fb42a3e9": "This provider",
+  "bc1d995674a0d192": "Will try to resume",
+  "cfe19ada5b4ba934": "New session with summary",
+  "bec0ce02dbe320ab": "Starts fresh",
+  "4487a1165823ae73": "Provider unavailable",
+  "1e0fe338f70056cc": "Session ended",
+  "a5bbe5508e7b11a9": "May not resume",
+  "e4b128b84298b7fc": "No session yet",
+  "8885656838742a3e": "T3's records point at a provider session the next message can resume. T3 has not checked that the provider still has it.",
+  "cd73c8534f3a0337": "The next message starts another provider session and hands it a summary of this one.",
+  "a8c3641d2ee2ecdf": "/clear is armed: the next message starts without the earlier conversation.",
+  "4deb925760f39e5f": [
+    ["provider"],
+    " is disabled or unavailable, so the session cannot resume until it is back."
+  ],
+  "3051889519ba70ec": "The provider session was closed. The next message starts a new one.",
+  "4f9c70703a4ed4d7": "The provider session last ended with an error. Whether it resumes is decided when the next turn starts.",
+  "43513ab36d9a3b17": "No provider session has started for this thread yet.",
+  "24f629a93672a30b": "No turn yet",
+  "525ec0d650c9b405": ["Likely warm until about ", ["time"]],
+  "1fd881edbf4baf6f": ["Partly warm until about ", ["time"]],
+  "b3dbe79160fe236e": ["Expiring about ", ["time"]],
+  "3cf7aae93940c0b5": "Likely expired",
+  "bccf6145d00a9195": "Not used by next message",
+  "1853dd60f06f1a58": "Won't apply: new model",
   "9f6da3c4955bdd3a": "시작 전",
   "8e87a705b94895b2": "진행 중",
   "923f23c203c37117": "작업",
@@ -10688,7 +10744,10 @@
   "aa3c0b142e86e0b7": "변경 사항",
   "89b47ad6c14843e3": "서버",
   "bc3eb65b3b8e1dd9": "계보",
+  "e475b278332fb3f1": "Coordination",
+  "c68423e65a0a85b7": "Outputs",
   "ae019410a77801db": "에이전트 작업",
+  "422d5f68437d8035": "Session",
   "8adb8d5bf0dd8021": "머신 부하",
   "65ffeb57c792abf4": "계보 및 사이드 채팅",
   "be81ceabbb653b72": [["label"], " 편집 중"],
@@ -11469,6 +11528,17 @@
   "a7f7db481296601d": "설치됨",
   "010a240f0d18e933": "버전을 아직 확인하지 않았습니다.",
   "ba30007427030d21": "없음",
+  "43f48f300a69c922": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " background task will report into the next turn."],
+        "other": [["count"], " background tasks will report into the next turn."]
+      }
+    ]
+  ],
+  "7ccc7f7b29d2b8a3": "No background tasks are running.",
   "4c34950054e6bfaf": "흑백",
   "4616108b82f69568": "적색/녹색(적색맹)",
   "1d1ad81fc523bcc6": "녹색/적색(녹색맹)",
@@ -11520,6 +11590,18 @@
   "b4a42c255cfd77b7": "알림 텍스트",
   "e17631514b1249e7": "보내기",
   "abf353ad9fc0ef97": "알 수 없음",
+  "7092c869d17314a7": [["percent"], "% hit last turn"],
+  "86a6975200a5ecd3": "Estimated from the cache lifetime the last request reported, counted from when its reply began, so the real expiry is a little earlier. Not checked with the provider.",
+  "7ea33bdb2ab73796": "The next message goes to a new provider session, which starts without this cache.",
+  "abbe871633ea840d": "The next message uses a different model, which cannot read this model's cache.",
+  "22de4efd1389c6bd": "The last request wrote no new cache entry, so no lifetime was reported. Reading the cache refreshes it, but T3 cannot tell for how long.",
+  "0f8b957cb48a49a9": [["provider"], " reports cache hits, not how long it keeps a cache."],
+  "d576013a3e7faad3": [
+    "Tool definitions are cached for 5 minutes, so after that only the rest of the prompt stays cached, until about ",
+    ["time"],
+    "."
+  ],
+  "7bdbf6671e6d62b8": "Tool definitions were cached for 5 minutes and have expired. The rest of the prompt may still be cached.",
   "0765135698602fa1": "위도",
   "36a71e4aa21e0b7a": "경도",
   "90487122b9954f87": "위치 프리셋",
@@ -12852,9 +12934,15 @@
   "3e42814d5a07cf27": "연결",
   "2fa87a620c5db1e0": "풀 리퀘스트 연결",
   "d623762e04508b76": [
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " 님이 ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     "(으)로 병합하려고 합니다"
   ],
   "0c29d9cc83d6b7a4": "관리자 액세스를 저장할 수 없습니다",
@@ -14396,7 +14484,14 @@
   "90084d8fffa782d8": "내가 연결함",
   "d7ed527e069220cf": "이 스레드에서 생성됨",
   "8f6d43742110dd63": "에이전트가 연결함",
-  "a3d03da7c8b9912e": [{ "i": 1, "v": "v" }, " ", "연결됨"],
+  "a3d03da7c8b9912e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "연결됨"
+  ],
   "3b86a20ad2f01d95": "스택에서 발견됨",
   "edd5611a96a67013": "무시됨",
   "3d6039f3e56f6448": "호스트 상태 대기 중",
@@ -14428,8 +14523,24 @@
   "4b45e056cfaefaf6": "스레드에서 제외",
   "5f029a6440de2840": "연결된 항목을 사용할 수 없음",
   "f4c3f09d10b451b3": "스레드의 환경을 사용할 수 없습니다.",
-  "d2645d42c8609ac7": [["count", "plural", { "other": [["count"], "개 연결됨"] }]],
-  "5b244ccb8a5d771e": [["count", "plural", { "other": [["count"], "개 열림"] }]],
+  "d2645d42c8609ac7": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "개 연결됨"]
+      }
+    ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "개 열림"]
+      }
+    ]
+  ],
   "106c1bf3308a8c33": "지켜보는 중: 검사가 끝나거나, 누군가 댓글을 달거나, 브랜치가 충돌하면 에이전트가 깨어납니다",
   "15a560968264b0ed": "열기",
   "a4e0e1e0bad3dcd8": "연결된 풀 리퀘스트 없음",
@@ -15072,7 +15183,15 @@
   "e05df18a60c4310e": "공유 정책",
   "1a242d5421628927": "구독한 간격이 도래한 후 백그라운드 작업 실행 여부를 제어합니다.",
   "77fdf9a4e5c0285d": "백그라운드에서 원격 브랜치 상태를 새로 고칩니다.",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "초" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "초"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "제공자 상태 확인 간격",
   "bae66b38e31db722": "제공자 사용 가능 여부, 버전, 인증 상태를 새로 고칩니다. 모델 카탈로그 업데이트는 제공자 업데이트 확인을 따릅니다.",
   "4105164e21ea3baf": "호스트 전원 모니터",
@@ -17488,6 +17607,34 @@
   "8d60a0a27c146cab": "유휴",
   "2cca418a60f63106": "활성",
   "e55b6868eba798d4": "세션",
+  "9748879122572bcc": "Resume",
+  "ef2a40101aaca75f": "Prompt cache",
+  "1e376e401c003674": ["Last turn read ", ["percent"], "% of its input from cache."],
+  "7660a668ac953dd8": "Providers offer no way to keep a cache warm without sending a turn.",
+  "e05c0a82dfbc26f2": "Tokens",
+  "48dac8c3a249d8b8": [["count"], " tokens across this thread's provider turns"],
+  "7b886f2a7301dcf0": ["Input: ", ["count"]],
+  "88952d77c5e2ac49": ["Cache reads: ", ["count"]],
+  "4127148813794b6a": ["Cache writes: ", ["count"]],
+  "77788154c2358e18": ["Output: ", ["count"], ", ", ["reasoning"], " reasoning"],
+  "0a632e1e038aa79d": ["Output: ", ["count"]],
+  "cc6a8fc4f6f7c5ce": ["Subagents and compaction: ", ["count"]],
+  "85085a45ba1a5b86": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " turn reported usage only in part, so the total is a minimum."],
+        "other": [["count"], " turns reported usage only in part, so the total is a minimum."]
+      }
+    ]
+  ],
+  "88115a8da0bbd620": "Delegated tasks are counted in their own threads.",
+  "1fc8392dd073676d": "API equivalent",
+  "2617c162c48694c2": ["API equivalent, ", ["provider"]],
+  "06c23b47564ff401": "Est. cost",
+  "e246e4cd768107f8": ["Est. cost, ", ["provider"]],
+  "5b94ee79cfc2f548": "…",
   "b0e31fd17b86d6cb": "일시 중단됨",
   "9119efe941b9fc8c": "잠김",
   "70088606cb5fb2ec": "잠금 해제됨",
@@ -21016,6 +21163,28 @@
   "2bebb2c9c65ced7b": "T3 Code에서는 ChatGPT 연결의 한도를 표시할 수 없습니다. ChatGPT에서 사용량을 확인하거나, Codex CLI 구독 로그인을 사용하면 여기에서 한도를 볼 수 있습니다.",
   "d57eef71f53204b9": "비용",
   "794c799ae95f95cd": "가격 없음",
+  "c947d7d795dc4962": "Not a bill. Your subscription covers these requests.",
+  "a852710b37694f6f": "A lower-bound estimate at list prices, not a bill.",
+  "3887b3b12d467fe5": [
+    "Not a bill. ",
+    ["provider"],
+    " usage is covered by your subscription; this is the least the same tokens would cost at API list prices."
+  ],
+  "55940517901a8fe8": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. Your provider's invoice is what you pay."
+  ],
+  "f82077359c92c0e4": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. T3 does not know how this login is billed."
+  ],
+  "e7f0fabac8aeca6a": "No saved price for these models. Open Usage to load prices.",
+  "76418a9e7f8c323b": [["count"], " tokens could not be priced and are left out."],
+  "4c81d7518ae94421": "A lower bound: long-context and priority surcharges are left out, and every cache write is priced at the 5-minute rate.",
+  "15d8d7fd143ce261": ["Prices saved ", ["date"], "."],
+  "44bfdd02a7acc42e": "Background",
   "f22f04439026c7a9": "토큰",
   "ccc3d1ee721610e0": "100만 토큰당",
   "d2ab31a194e6bdba": "캐시 적중",
@@ -21941,6 +22110,9 @@
   "dad537d19fd2b20d": [["total"], " 중 ", ["free"], " 남음"],
   "5e392fe6184a9cfd": [["percent"], "% 사용 중"],
   "41301931ddd142c7": [["total"], " 중 ", ["used"], " 사용 중, ", ["free"], " 남음"],
+  "a6f46b3ff310dda8": "Outputs",
+  "c491cf9bb5c4a95b": "This image has no preview yet.",
+  "f53b7ae3875b7c0f": "Outputs in earlier, unloaded history are not listed.",
   "8c4d63afc3ec27fc": "디스크 공간 부족",
   "efe351f7ec99eea8": "이 응답을 읽을 수 없습니다.",
   "15dd6ee655517763": "읽기를 다시 시작할 수 없습니다.",
@@ -22296,8 +22468,24 @@
   "f98a3eced4876b0c": "취미와 생활",
   "99787fcc8906b220": "이모지",
   "9f218771174cc38d": "모노그램",
-  "d181b3bad4079daa": [["count", "plural", { "other": ["T3 피드백 ", ["count"], "건을 작성함"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "other": ["T3 피드백 ", ["count"], "건 작성 시도"] }]],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 피드백 ", ["count"], "건을 작성함"]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 피드백 ", ["count"], "건 작성 시도"]
+      }
+    ]
+  ],
   "99d5c1ebf7b55fa5": [
     [
       "status",
@@ -22312,8 +22500,24 @@
       }
     ]
   ],
-  "7691b8f075264bbf": [["count", "plural", { "other": ["T3 도구 ", ["count"], "회 검색함"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "other": ["T3 도구 검색 ", ["count"], "회 시도"] }]],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 도구 ", ["count"], "회 검색함"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 도구 검색 ", ["count"], "회 시도"]
+      }
+    ]
+  ],
   "0bbbf11cb77ddc50": [
     [
       "status",

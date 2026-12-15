@@ -320,6 +320,8 @@ export const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   outputTokens: Schema.optional(NonNegativeInt),
   reasoningOutputTokens: Schema.optional(NonNegativeInt),
   promptCacheTtlMs: Schema.optional(PositiveInt),
+  /** Set when the request also wrote cache entries with this shorter lifetime than `promptCacheTtlMs`. */
+  promptCacheShortestTtlMs: Schema.optional(PositiveInt),
   autoCompactThreshold: Schema.optional(PositiveInt),
   promptCacheExpiresAt: Schema.optional(Schema.String),
   updatedAt: Schema.String,
@@ -593,6 +595,34 @@ export const sameThreadGroup = (
   b: ThreadGroup | null | undefined,
 ) => a?.id === b?.id && a?.name === b?.name && iconKey(a?.icon) === iconKey(b?.icon);
 
+/**
+ * A thread the user put under a coordinating thread. Unlike lineage it changes no routing,
+ * visibility, history, settlement or deletion: it only lets the coordinator find its threads.
+ */
+export const OrchestrationV2ThreadCoordination = Schema.Struct({
+  coordinatorThreadId: ThreadId,
+  setAt: Schema.DateTimeUtc,
+});
+export type OrchestrationV2ThreadCoordination = typeof OrchestrationV2ThreadCoordination.Type;
+
+/** Stored and wire form: the JSON thread schemas encode every date as an ISO string. */
+export const OrchestrationV2ThreadCoordinationJson = OrchestrationV2ThreadCoordination.mapFields(
+  (fields) => ({ ...fields, setAt: Schema.DateTimeUtcFromString }),
+);
+
+/** The most threads one coordination change may touch, so it stays one reviewable commit. */
+export const THREAD_COORDINATION_MAX_CHANGES = 200;
+
+export const OrchestrationV2ThreadCoordinationChange = Schema.Struct({
+  threadId: ThreadId,
+  /** Null removes the thread from coordination. */
+  coordinatorThreadId: Schema.NullOr(ThreadId),
+  /** What the caller saw; a thread that differs fails the whole change. */
+  expectedCoordinatorThreadId: Schema.NullOr(ThreadId),
+});
+export type OrchestrationV2ThreadCoordinationChange =
+  typeof OrchestrationV2ThreadCoordinationChange.Type;
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -652,6 +682,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  /** Absent from older servers, and from threads never put under a coordinator. */
+  coordination: Schema.optional(Schema.NullOr(OrchestrationV2ThreadCoordination)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
@@ -2771,6 +2803,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
+  coordination: Schema.optional(Schema.NullOr(OrchestrationV2ThreadCoordination)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2861,6 +2894,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
+  coordination: OrchestrationV2ThreadShell.fields.coordination,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3105,6 +3139,7 @@ export const OrchestrationV2AppThreadJson = OrchestrationV2AppThread.mapFields((
     ),
   ),
   deletedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  coordination: Schema.optional(Schema.NullOr(OrchestrationV2ThreadCoordinationJson)),
 }));
 export type OrchestrationV2AppThreadJson = typeof OrchestrationV2AppThreadJson.Type;
 
@@ -3333,6 +3368,7 @@ export const OrchestrationV2ThreadShellJson = OrchestrationV2ThreadShell.mapFiel
     ),
   ),
   deletedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  coordination: Schema.optional(Schema.NullOr(OrchestrationV2ThreadCoordinationJson)),
 }));
 export type OrchestrationV2ThreadShellJson = typeof OrchestrationV2ThreadShellJson.Type;
 
@@ -3665,6 +3701,19 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     group: Schema.NullOr(ThreadGroup),
     expectedGroup: Schema.optional(Schema.NullOr(ThreadGroup)),
+  }),
+  Schema.Struct({
+    /**
+     * Puts threads under a coordinator or takes them out, all or none. `threadId` is any thread
+     * the change names and only orders the command. Nothing is routed, hidden or settled by it.
+     */
+    type: Schema.Literal("thread.coordination.apply"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    changes: Schema.Array(OrchestrationV2ThreadCoordinationChange).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(THREAD_COORDINATION_MAX_CHANGES),
+    ),
   }),
   Schema.Struct({
     /** Replaces the thread's tool switches; the next turn starts a session with them. */
@@ -4400,6 +4449,8 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
   getThreadTitles: "orchestration.getThreadTitles",
+  getCoordinatedThreads: "orchestration.getCoordinatedThreads",
+  getContextBreakdown: "orchestration.getContextBreakdown",
   getThreadLinkMetadata: "orchestration.getThreadLinkMetadata",
   getWorktreeThreadIds: "orchestration.getWorktreeThreadIds",
   getOlderSettledThreads: "orchestration.getOlderSettledThreads",
@@ -4612,6 +4663,54 @@ export const OrchestrationV2ThreadFamily = withCompactShellWire(
   }),
 );
 export type OrchestrationV2ThreadFamily = typeof OrchestrationV2ThreadFamily.Type;
+
+export const OrchestrationV2GetCoordinatedThreadsInput = Schema.Struct({
+  coordinatorThreadId: ThreadId,
+});
+
+/** The most threads one coordinator lists; `truncated` says more exist. */
+export const COORDINATED_THREADS_LIMIT = 500;
+
+/**
+ * Every live thread under a coordinator, settled and archived ones included, which the shell
+ * leaves out. Each carries its coordination even where an older build stripped it from the row.
+ */
+export const OrchestrationV2CoordinatedThreads = Schema.Struct({
+  threads: Schema.Array(OrchestrationV2ThreadShellJson),
+  truncated: Schema.Boolean,
+});
+export type OrchestrationV2CoordinatedThreads = typeof OrchestrationV2CoordinatedThreads.Type;
+
+export const CONTEXT_BREAKDOWN_MAX_CATEGORIES = 24;
+export const CONTEXT_BREAKDOWN_MAX_MEMORY_FILES = 32;
+
+/**
+ * What fills a provider session's context window, as the provider itself estimates it. Read on
+ * demand, never stored in the projection. Kinds are strings so a newer provider's kind decodes.
+ */
+export const OrchestrationV2ContextBreakdown = Schema.Struct({
+  /** Claude Code's local estimate (its `summary` context usage), not a token count. */
+  source: Schema.Literal("claude_estimate"),
+  /** ISO time the provider answered. */
+  capturedAt: TrimmedNonEmptyString,
+  model: Schema.String,
+  totalTokens: NonNegativeInt,
+  maxTokens: NonNegativeInt,
+  categories: Schema.Array(
+    Schema.Struct({
+      id: Schema.NullOr(Schema.String),
+      kind: Schema.String,
+      name: Schema.String,
+      tokens: NonNegativeInt,
+    }),
+  ).check(Schema.isMaxLength(CONTEXT_BREAKDOWN_MAX_CATEGORIES)),
+  memoryFiles: Schema.Array(Schema.Struct({ path: Schema.String, tokens: NonNegativeInt })).check(
+    Schema.isMaxLength(CONTEXT_BREAKDOWN_MAX_MEMORY_FILES),
+  ),
+});
+export type OrchestrationV2ContextBreakdown = typeof OrchestrationV2ContextBreakdown.Type;
+
+export const OrchestrationV2GetContextBreakdownInput = Schema.Struct({ threadId: ThreadId });
 
 export const OrchestrationV2GetThreadTitlesInput = Schema.Struct({
   threadIds: Schema.Array(ThreadId),
@@ -5242,6 +5341,14 @@ export const OrchestrationV2RpcSchemas = {
   getThreadTitles: {
     input: OrchestrationV2GetThreadTitlesInput,
     output: OrchestrationV2ThreadTitles,
+  },
+  getCoordinatedThreads: {
+    input: OrchestrationV2GetCoordinatedThreadsInput,
+    output: OrchestrationV2CoordinatedThreads,
+  },
+  getContextBreakdown: {
+    input: OrchestrationV2GetContextBreakdownInput,
+    output: Schema.NullOr(OrchestrationV2ContextBreakdown),
   },
   getThreadLinkMetadata: {
     input: OrchestrationV2GetThreadTitlesInput,

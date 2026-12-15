@@ -173,6 +173,8 @@ Type `/` for commands or `$` for skills from the selected environment and provid
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.
 - Turn on **Settings → Appearance → Thread details → Context window** to view reported context usage. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).
+- Turn on **Settings → Appearance → Thread details → Session** to see whether your next message will try to resume the provider session, the prompt cache state, the thread's tokens, and the least those tokens would cost at API list prices, per provider. On a subscription that figure is what the same tokens would cost on an API key, not what you pay. Claude's cache time is an estimate from the lifetime its last request reported. Codex reports only how much of the last turn was cached. No provider lets T3 Code keep a cache warm without sending a message.
+- **Thread details → Outputs** lists the files and images the agent attached to its replies. Select a file to open it beside the conversation, or an image to view it full size.
 
 ## Goals
 

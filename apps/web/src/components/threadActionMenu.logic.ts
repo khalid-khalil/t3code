@@ -25,6 +25,10 @@ export type ThreadActionMenuId =
   | "regenerate-title"
   | "mark-unread"
   | "organize"
+  | "sidebar-show-under"
+  | `sidebar-show-under:${string}`
+  | "sidebar-top-level"
+  | "sidebar-nesting-reset"
   | "hand-off"
   | "share-guest"
   | "move-workspace"
@@ -39,6 +43,9 @@ export type ThreadActionMenuId =
 
 /** `group` opens the dialog. `group:<id>` joins that group. `groups` is the submenu itself. */
 export type GroupMenuId = "groups" | "group" | `group:${string}` | "ungroup";
+
+/** `sidebar-show-under:<thread key>` shows the thread under that thread in this sidebar. */
+export const SIDEBAR_SHOW_UNDER_PREFIX = "sidebar-show-under:";
 
 export type DraftActionMenuId =
   | "copy"
@@ -155,6 +162,13 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  /** This device's display-only nesting: the row is indented, a choice overrides the default, and
+   * the threads it can show under. */
+  readonly sidebarNesting?: {
+    readonly nested: boolean;
+    readonly overridden: boolean;
+    readonly showUnder?: ReadonlyArray<{ readonly key: string; readonly title: string }>;
+  };
 };
 
 /**
@@ -162,6 +176,7 @@ export type SidebarThreadMenuState = Omit<
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+  if (action.startsWith("sidebar-")) return false;
   return ![
     "find",
     "organize",
@@ -439,6 +454,24 @@ export function buildSidebarThreadMenuItems(
             disabled: state.isRunning,
           },
         ]
+      : []),
+    ...(state.sidebarNesting?.showUnder?.length
+      ? [
+          {
+            id: "sidebar-show-under" as const,
+            label: resolve(msg("Show under…")),
+            children: state.sidebarNesting.showUnder.map((candidate) => ({
+              id: `${SIDEBAR_SHOW_UNDER_PREFIX}${candidate.key}` as const,
+              label: candidate.title,
+            })),
+          },
+        ]
+      : []),
+    ...(state.sidebarNesting?.nested
+      ? [{ id: "sidebar-top-level" as const, label: resolve(msg("Show at top level")) }]
+      : []),
+    ...(state.sidebarNesting?.overridden
+      ? [{ id: "sidebar-nesting-reset" as const, label: resolve(msg("Reset placement")) }]
       : []),
   ];
   const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [

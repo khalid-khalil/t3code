@@ -2,6 +2,7 @@ import { ThreadId } from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  clearSidebarDisplayParent,
   markThreadUnread,
   markThreadVisited,
   parsePersistedState,
@@ -9,6 +10,7 @@ import {
   type PersistedUiState,
   persistState,
   reorderProjects,
+  setSidebarDisplayParent,
   type UiState,
 } from "./uiStateStore";
 
@@ -17,6 +19,7 @@ function makeUiState(overrides: Partial<UiState> = {}): UiState {
     projectExpandedById: {},
     projectOrder: [],
     sidebarProjectScopeKeys: [],
+    sidebarDisplayParentByThreadKey: {},
     threadLastVisitedAtById: {},
     defaultAdvertisedEndpointKey: null,
     pullRequestMergeMethod: "merge",
@@ -64,6 +67,40 @@ describe("uiStateStore pure functions", () => {
   });
 });
 
+describe("sidebar display parents", () => {
+  it("sets, overrides to top level and clears a thread's display parent", () => {
+    const initial = makeUiState();
+    const nested = setSidebarDisplayParent(initial, "env:child", "env:parent");
+    expect(nested.sidebarDisplayParentByThreadKey).toEqual({ "env:child": "env:parent" });
+    expect(setSidebarDisplayParent(nested, "env:child", "env:parent")).toBe(nested);
+
+    const topLevel = setSidebarDisplayParent(nested, "env:child", null);
+    expect(topLevel.sidebarDisplayParentByThreadKey).toEqual({ "env:child": null });
+    expect(setSidebarDisplayParent(topLevel, "env:child", null)).toBe(topLevel);
+
+    const cleared = clearSidebarDisplayParent(topLevel, "env:child");
+    expect(cleared.sidebarDisplayParentByThreadKey).toEqual({});
+    expect(clearSidebarDisplayParent(cleared, "env:child")).toBe(cleared);
+  });
+
+  it("refuses to show a thread under itself", () => {
+    const initial = makeUiState();
+    expect(setSidebarDisplayParent(initial, "env:a", "env:a")).toBe(initial);
+  });
+
+  it("drops malformed persisted entries", () => {
+    const parsed = parsePersistedState({
+      sidebarDisplayParentByThreadKey: { "env:a": "env:b", "env:c": null, "env:d": "", "": "x" },
+    });
+    expect(parsed.sidebarDisplayParentByThreadKey).toEqual({ "env:a": "env:b", "env:c": null });
+    expect(
+      parsePersistedState({
+        sidebarDisplayParentByThreadKey: ["env:b"] as unknown as Record<string, string>,
+      }).sidebarDisplayParentByThreadKey,
+    ).toEqual({});
+  });
+});
+
 describe("parsePersistedState", () => {
   it("hydrates raw UI-owned state without server entities", () => {
     const parsed = parsePersistedState({
@@ -89,6 +126,7 @@ describe("parsePersistedState", () => {
       },
       defaultAdvertisedEndpointKey: "desktop-core:lan:http",
       sidebarProjectScopeKeys: [],
+      sidebarDisplayParentByThreadKey: {},
       pullRequestMergeMethod: "merge",
     });
   });
@@ -137,6 +175,10 @@ describe("uiStateStore persistence", () => {
         "environment:thread-1": "2026-02-25T12:35:00.000Z",
       },
       defaultAdvertisedEndpointKey: "desktop-core:lan:http",
+      sidebarDisplayParentByThreadKey: {
+        "environment:thread-2": "environment:thread-1",
+        "environment:thread-3": null,
+      },
     });
 
     persistState(state);
@@ -156,6 +198,10 @@ describe("uiStateStore persistence", () => {
       sidebarProjectScopeKeys: [],
       sidebarProjectScopeKey: null,
       pullRequestMergeMethod: "merge",
+      sidebarDisplayParentByThreadKey: {
+        "environment:thread-2": "environment:thread-1",
+        "environment:thread-3": null,
+      },
     });
     expect(parsePersistedState(persisted)).toEqual({
       ...state,

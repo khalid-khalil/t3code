@@ -93,6 +93,18 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       // A removal can also be an archive, so it only prompts a re-check.
       refreshTrigger: refreshThreadLookup,
     }),
+    /** Threads under a coordinator, settled and archived ones included; see deriveThreadCoordinationView. */
+    coordinatedThreads: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:coordinated-threads",
+      tag: ORCHESTRATION_V2_WS_METHODS.getCoordinatedThreads,
+      staleTimeMs: 30_000,
+    }),
+    /** Claude Code's estimate of what fills a thread's context; on demand, never stored. */
+    contextBreakdown: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:context-breakdown",
+      tag: ORCHESTRATION_V2_WS_METHODS.getContextBreakdown,
+      staleTimeMs: 15_000,
+    }),
     threadLinkMetadata: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-link-metadata",
       staleTimeMs: 0,

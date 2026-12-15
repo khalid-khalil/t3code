@@ -30,6 +30,9 @@ import {
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
+import { ThreadDetailsCoordination } from "./ThreadDetailsCoordination";
+import { ThreadDetailsOutputs, type ThreadDetailsOutputsInput } from "./ThreadDetailsOutputs";
+import { ThreadDetailsSession, type ThreadDetailsSessionInput } from "./ThreadDetailsSession";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -98,6 +101,10 @@ interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
+  /** Absent for drafts, which have no provider session yet. */
+  session?: ThreadDetailsSessionInput | undefined;
+  /** Absent for drafts, which have no agent replies yet. */
+  outputs?: ThreadDetailsOutputsInput | undefined;
   taskList: TaskListPlan | null;
 }
 
@@ -321,6 +328,13 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 showSideChats={visible.sideChats}
               />
             ) : null,
+          coordination:
+            !props.draftId && visible.coordination ? (
+              <ThreadDetailsCoordination
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+              />
+            ) : null,
           tasks:
             visible.tasks && props.taskList ? (
               <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
@@ -331,6 +345,18 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           context:
             visible.context && props.usage.contextWindow ? (
               <ThreadDetailsContext usage={props.usage.contextWindow} />
+            ) : null,
+          outputs:
+            visible.outputs && props.outputs ? (
+              <ThreadDetailsOutputs {...props.outputs} environmentId={props.environmentId} />
+            ) : null,
+          session:
+            visible.session && props.session ? (
+              <ThreadDetailsSession
+                {...props.session}
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+              />
             ) : null,
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />

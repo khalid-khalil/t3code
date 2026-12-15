@@ -515,6 +515,10 @@
       "types": "./src/state/threadSelection.ts",
       "default": "./src/state/threadSelection.ts"
     },
+    "./state/thread-coordination": {
+      "types": "./src/state/threadCoordinationView.ts",
+      "default": "./src/state/threadCoordinationView.ts"
+    },
     "./state/thread-status": {
       "types": "./src/state/threadStatus.ts",
       "default": "./src/state/threadStatus.ts"
@@ -578,6 +582,10 @@
     "./state/context-window": {
       "types": "./src/state/contextWindow.ts",
       "default": "./src/state/contextWindow.ts"
+    },
+    "./state/session-insights": {
+      "types": "./src/state/sessionInsights.ts",
+      "default": "./src/state/sessionInsights.ts"
     },
     "./state/thread-subagents": {
       "types": "./src/state/threadSubagents.ts",

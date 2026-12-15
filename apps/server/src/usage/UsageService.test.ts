@@ -2157,6 +2157,56 @@ describe("UsageService", () => {
     }),
   );
 
+  it.effect("estimates a thread's cost from saved and custom prices without fetching any", () =>
+    Effect.gen(function* () {
+      const { settings, home } = yield* setup;
+      let fetches = 0;
+      yield* Effect.gen(function* () {
+        const settingsService = yield* ServerSettings.ServerSettingsService;
+        const service = yield* UsageService.make;
+        yield* settingsService.updateSettings({
+          usagePriceOverrides: {
+            "example-model": { inputCostPerMillionTokens: 2, outputCostPerMillionTokens: 8 },
+          },
+        });
+        const totals = {
+          uncachedInputTokens: 1_000_000,
+          cachedInputTokens: 0,
+          cacheCreationTokens: 0,
+          outputTokens: 1_000_000,
+          reasoningTokens: 0,
+        };
+        const estimate = yield* service.estimateCost({
+          records: [
+            { model: "example-model", totals },
+            { model: "unlisted-model", totals },
+          ],
+        });
+        assert.deepStrictEqual(
+          estimate.records.map(({ model, costSource }) => [model, costSource]),
+          [
+            ["example-model", "modelPriced"],
+            ["unlisted-model", "unpriced"],
+          ],
+        );
+        assert.closeTo(estimate.records[0]?.costUsd ?? -1, 10, 1e-9);
+        assert.strictEqual(fetches, 0);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerService({
+            prefix: "usage-service-thread-estimate-test",
+            home,
+            settings,
+            onRatesFetch: () => {
+              fetches += 1;
+            },
+          }),
+        ),
+      );
+    }),
+  );
+
   it.effect(
     "retains Codex reconciliation and partial coverage through persisted restart, append and repair",
     () =>

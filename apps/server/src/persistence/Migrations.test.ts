@@ -17,7 +17,12 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
+import {
+  BUILD_MIGRATION_HEAD,
+  checkMigrationHistory,
+  migrationManifest,
+  runMigrations,
+} from "./Migrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
@@ -36,6 +41,23 @@ const v2TableCount = Effect.gen(function* () {
     SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'orchestration_v2_%'
   `;
   return rows.length;
+});
+
+describe("checkMigrationHistory", () => {
+  // Coordination (148) relies on this: a build that predates a migration refuses the database
+  // rather than rewriting thread rows it does not fully understand. V2 builds from before the
+  // check (2026-12-12) only log a warning; ProjectionStore's coordination record covers those.
+  it("refuses a database that records a migration newer than this build", () => {
+    const newer = [
+      ...migrationManifest.map(([id, name]) => ({ id, name })),
+      { id: BUILD_MIGRATION_HEAD + 1, name: "FromANewerBuild" },
+    ];
+    const result = checkMigrationHistory(newer);
+    assert.include(
+      "reason" in result ? (result.reason ?? "") : "",
+      `does not support database migration ${BUILD_MIGRATION_HEAD + 1}_FromANewerBuild`,
+    );
+  });
 });
 
 describe("runMigrations", () => {

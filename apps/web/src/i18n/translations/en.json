@@ -8242,7 +8242,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8251,7 +8255,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8499,6 +8507,9 @@
   "37217296b2d03faf": "Move to project…",
   "73b1134b02efda15": "Continue on another machine…",
   "be9c6f9e4e9bd781": "Turn into project",
+  "96f25035d567c6fd": "Show under…",
+  "ec2be878a2a6357b": "Show at top level",
+  "ea0f55d24c4620cf": "Reset placement",
   "662e3aee2fab6995": "Auto-settle behavior",
   "b342eb56e62beedd": "Follow settings",
   "8f769eaef1b7d7e8": "Never",
@@ -10345,6 +10356,9 @@
   "0e88ab9f5175886c": ["Dropped ", ["item"], " at ", ["target"], "."],
   "01c4c228140e4c4d": ["Move ", ["name"]],
   "3ed9c97f8d57c3ee": "Thread details",
+  "b8cac8f6837f6c48": "Breakdown",
+  "4663ac5032e062ab": "Claude has not reported what fills this session's context yet. It answers while its session is open.",
+  "f338c37346fa29aa": [["provider"], " does not report what fills its context."],
   "43c5fbd02c6f330a": "Show less",
   "28d123ab4d64cf98": [
     "Show ",
@@ -10354,6 +10368,19 @@
     },
     " more"
   ],
+  "df31314745d41230": "Coordination was not changed",
+  "8ccd591b1f23a1b8": "Coordination change undone",
+  "968061b7f0ef1da1": ["Coordination · ", ["count"], " new"],
+  "dc7a4e66f1716fa4": "Coordination",
+  "75cab28b162da3e8": ["Coordinated by ", ["title"]],
+  "e30c573b75a7ae14": "Coordinator deleted",
+  "6149784c6bed8764": "Coordinated by another thread",
+  "efbed0a54d0968db": "Removed from coordination",
+  "8e7a9cc96c1ebcbd": "Remove from coordination",
+  "d1b551cab1c69029": "Coordinate under…",
+  "f18627256a900579": "Coordinated threads",
+  "0475363ab0dea4b0": "New",
+  "4a02e3d2e387775e": "Only the 500 most recently active coordinated threads are listed.",
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -10371,6 +10398,9 @@
   "6db1a671fe0d556c": "Machine load",
   "a249c54a2e2de3b4": "CPU",
   "15166c1be00d83be": "Unavailable",
+  "514fb0e3d09c5d69": ["Outdated estimate from ", ["time"]],
+  "2c99eb7d7627c440": ["Estimated by Claude Code at ", ["time"]],
+  "ab7bc0bfae8b165f": "Context breakdown estimated by Claude Code",
   "9086c514bf648d6b": [
     [
       "count",
@@ -10536,6 +10566,32 @@
   ],
   "159ddd0d146a0f22": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts. Click to stop.",
   "1cbc8b5db51b4c77": "Merge",
+  "746f47c3588e9f3a": "Unknown provider",
+  "120e4422fb42a3e9": "This provider",
+  "bc1d995674a0d192": "Will try to resume",
+  "cfe19ada5b4ba934": "New session with summary",
+  "bec0ce02dbe320ab": "Starts fresh",
+  "4487a1165823ae73": "Provider unavailable",
+  "1e0fe338f70056cc": "Session ended",
+  "a5bbe5508e7b11a9": "May not resume",
+  "e4b128b84298b7fc": "No session yet",
+  "8885656838742a3e": "T3's records point at a provider session the next message can resume. T3 has not checked that the provider still has it.",
+  "cd73c8534f3a0337": "The next message starts another provider session and hands it a summary of this one.",
+  "a8c3641d2ee2ecdf": "/clear is armed: the next message starts without the earlier conversation.",
+  "4deb925760f39e5f": [
+    ["provider"],
+    " is disabled or unavailable, so the session cannot resume until it is back."
+  ],
+  "3051889519ba70ec": "The provider session was closed. The next message starts a new one.",
+  "4f9c70703a4ed4d7": "The provider session last ended with an error. Whether it resumes is decided when the next turn starts.",
+  "43513ab36d9a3b17": "No provider session has started for this thread yet.",
+  "24f629a93672a30b": "No turn yet",
+  "525ec0d650c9b405": ["Likely warm until about ", ["time"]],
+  "1fd881edbf4baf6f": ["Partly warm until about ", ["time"]],
+  "b3dbe79160fe236e": ["Expiring about ", ["time"]],
+  "3cf7aae93940c0b5": "Likely expired",
+  "bccf6145d00a9195": "Not used by next message",
+  "1853dd60f06f1a58": "Won't apply: new model",
   "9f6da3c4955bdd3a": "Pending",
   "8e87a705b94895b2": "Running",
   "923f23c203c37117": "Tasks",
@@ -11186,7 +11242,10 @@
   "aa3c0b142e86e0b7": "Changes",
   "89b47ad6c14843e3": "Servers",
   "bc3eb65b3b8e1dd9": "Lineage",
+  "e475b278332fb3f1": "Coordination",
+  "c68423e65a0a85b7": "Outputs",
   "ae019410a77801db": "Agent tasks",
+  "422d5f68437d8035": "Session",
   "8adb8d5bf0dd8021": "Machine load",
   "65ffeb57c792abf4": "Lineage and side chats",
   "be81ceabbb653b72": ["Editing ", ["label"]],
@@ -11962,6 +12021,17 @@
   "a7f7db481296601d": "Installed",
   "010a240f0d18e933": "Versions have not been checked.",
   "ba30007427030d21": "None",
+  "43f48f300a69c922": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " background task will report into the next turn."],
+        "other": [["count"], " background tasks will report into the next turn."]
+      }
+    ]
+  ],
+  "7ccc7f7b29d2b8a3": "No background tasks are running.",
   "4c34950054e6bfaf": "Grayscale",
   "4616108b82f69568": "Red / green (protanopia)",
   "1d1ad81fc523bcc6": "Green / red (deuteranopia)",
@@ -12013,6 +12083,18 @@
   "b4a42c255cfd77b7": "Alert text",
   "e17631514b1249e7": "Send",
   "abf353ad9fc0ef97": "Unknown",
+  "7092c869d17314a7": [["percent"], "% hit last turn"],
+  "86a6975200a5ecd3": "Estimated from the cache lifetime the last request reported, counted from when its reply began, so the real expiry is a little earlier. Not checked with the provider.",
+  "7ea33bdb2ab73796": "The next message goes to a new provider session, which starts without this cache.",
+  "abbe871633ea840d": "The next message uses a different model, which cannot read this model's cache.",
+  "22de4efd1389c6bd": "The last request wrote no new cache entry, so no lifetime was reported. Reading the cache refreshes it, but T3 cannot tell for how long.",
+  "0f8b957cb48a49a9": [["provider"], " reports cache hits, not how long it keeps a cache."],
+  "d576013a3e7faad3": [
+    "Tool definitions are cached for 5 minutes, so after that only the rest of the prompt stays cached, until about ",
+    ["time"],
+    "."
+  ],
+  "7bdbf6671e6d62b8": "Tool definitions were cached for 5 minutes and have expired. The rest of the prompt may still be cached.",
   "0765135698602fa1": "Latitude",
   "36a71e4aa21e0b7a": "Longitude",
   "90487122b9954f87": "Location preset",
@@ -13378,7 +13460,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15051,7 +15143,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15083,10 +15182,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15773,7 +15886,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -18262,6 +18384,34 @@
   "8d60a0a27c146cab": "Idle",
   "2cca418a60f63106": "Active",
   "e55b6868eba798d4": "Session",
+  "9748879122572bcc": "Resume",
+  "ef2a40101aaca75f": "Prompt cache",
+  "1e376e401c003674": ["Last turn read ", ["percent"], "% of its input from cache."],
+  "7660a668ac953dd8": "Providers offer no way to keep a cache warm without sending a turn.",
+  "e05c0a82dfbc26f2": "Tokens",
+  "48dac8c3a249d8b8": [["count"], " tokens across this thread's provider turns"],
+  "7b886f2a7301dcf0": ["Input: ", ["count"]],
+  "88952d77c5e2ac49": ["Cache reads: ", ["count"]],
+  "4127148813794b6a": ["Cache writes: ", ["count"]],
+  "77788154c2358e18": ["Output: ", ["count"], ", ", ["reasoning"], " reasoning"],
+  "0a632e1e038aa79d": ["Output: ", ["count"]],
+  "cc6a8fc4f6f7c5ce": ["Subagents and compaction: ", ["count"]],
+  "85085a45ba1a5b86": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " turn reported usage only in part, so the total is a minimum."],
+        "other": [["count"], " turns reported usage only in part, so the total is a minimum."]
+      }
+    ]
+  ],
+  "88115a8da0bbd620": "Delegated tasks are counted in their own threads.",
+  "1fc8392dd073676d": "API equivalent",
+  "2617c162c48694c2": ["API equivalent, ", ["provider"]],
+  "06c23b47564ff401": "Est. cost",
+  "e246e4cd768107f8": ["Est. cost, ", ["provider"]],
+  "5b94ee79cfc2f548": "…",
   "b0e31fd17b86d6cb": "Suspended",
   "9119efe941b9fc8c": "Locked",
   "70088606cb5fb2ec": "Unlocked",
@@ -21850,6 +22000,28 @@
   "2bebb2c9c65ced7b": "T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here.",
   "d57eef71f53204b9": "Cost",
   "794c799ae95f95cd": "Unpriced",
+  "c947d7d795dc4962": "Not a bill. Your subscription covers these requests.",
+  "a852710b37694f6f": "A lower-bound estimate at list prices, not a bill.",
+  "3887b3b12d467fe5": [
+    "Not a bill. ",
+    ["provider"],
+    " usage is covered by your subscription; this is the least the same tokens would cost at API list prices."
+  ],
+  "55940517901a8fe8": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. Your provider's invoice is what you pay."
+  ],
+  "f82077359c92c0e4": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. T3 does not know how this login is billed."
+  ],
+  "e7f0fabac8aeca6a": "No saved price for these models. Open Usage to load prices.",
+  "76418a9e7f8c323b": [["count"], " tokens could not be priced and are left out."],
+  "4c81d7518ae94421": "A lower bound: long-context and priority surcharges are left out, and every cache write is priced at the 5-minute rate.",
+  "15d8d7fd143ce261": ["Prices saved ", ["date"], "."],
+  "44bfdd02a7acc42e": "Background",
   "f22f04439026c7a9": "Tokens",
   "ccc3d1ee721610e0": "Per 1M tokens",
   "d2ab31a194e6bdba": "Cache hit",
@@ -22838,6 +23010,9 @@
   "dad537d19fd2b20d": [["free"], " free of ", ["total"]],
   "5e392fe6184a9cfd": [["percent"], "% used"],
   "41301931ddd142c7": [["used"], " of ", ["total"], " used, ", ["free"], " free"],
+  "a6f46b3ff310dda8": "Outputs",
+  "c491cf9bb5c4a95b": "This image has no preview yet.",
+  "f53b7ae3875b7c0f": "Outputs in earlier, unloaded history are not listed.",
   "8c4d63afc3ec27fc": "Running low on disk space",
   "efe351f7ec99eea8": "Could not read this response.",
   "15dd6ee655517763": "Could not resume speech.",

@@ -114,4 +114,45 @@ describe("buildSidebarThreadMenuItems", () => {
       "delete",
     ]);
   });
+
+  it("offers top level for nested rows and a reset only for this device's choice", () => {
+    const flatten = (list: ReadonlyArray<ContextMenuItem>): string[] =>
+      list.flatMap((item) => [item.id, ...flatten(item.children ?? [])]);
+    const ids = (nested: boolean, overridden: boolean) =>
+      flatten(
+        buildSidebarThreadMenuItems({
+          ...baseState,
+          confirmsDelete: false,
+          sidebarNesting: { nested, overridden },
+        }),
+      ).filter((id) => id.startsWith("sidebar-"));
+    expect(ids(false, false)).toEqual([]);
+    expect(ids(true, false)).toEqual(["sidebar-top-level"]);
+    expect(ids(true, true)).toEqual(["sidebar-top-level", "sidebar-nesting-reset"]);
+    expect(ids(false, true)).toEqual(["sidebar-nesting-reset"]);
+  });
+
+  it("lists the threads a row can show under in a submenu open to read-only clients", () => {
+    const items = buildSidebarThreadMenuItems({
+      ...baseState,
+      canOperate: false,
+      confirmsDelete: false,
+      sidebarNesting: {
+        nested: false,
+        overridden: false,
+        showUnder: [
+          { key: "env:a", title: "Alpha" },
+          { key: "env:b", title: "Beta" },
+        ],
+      },
+    });
+    const all = (list: ReadonlyArray<ContextMenuItem>): ContextMenuItem[] =>
+      list.flatMap((item) => [item, ...all(item.children ?? [])]);
+    const submenu = all(items).find((item) => item.id === "sidebar-show-under");
+    expect(submenu?.disabled).toBeFalsy();
+    expect(submenu?.children?.map(({ id, label, disabled }) => ({ id, label, disabled }))).toEqual([
+      { id: "sidebar-show-under:env:a", label: "Alpha", disabled: undefined },
+      { id: "sidebar-show-under:env:b", label: "Beta", disabled: undefined },
+    ]);
+  });
 });

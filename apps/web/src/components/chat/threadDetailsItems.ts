@@ -28,9 +28,29 @@ export const THREAD_DETAILS_ITEMS = [
     defaultVisible: true,
   },
   { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
+  {
+    id: "coordination",
+    label: msg({
+      context: "thread details item: threads the user put under a coordinator",
+    })`Coordination`,
+    // Off by default: turning it on lists links and offers to create them on every thread.
+    defaultVisible: false,
+  },
+  {
+    id: "outputs",
+    label: msg({ context: "thread details item: files and images the agent sent" })`Outputs`,
+    defaultVisible: true,
+  },
   { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
   { id: "usage", label: msg("Usage limits"), defaultVisible: false },
   { id: "context", label: msg("Context window"), defaultVisible: false },
+  {
+    id: "session",
+    label: msg({
+      context: "thread details item: provider session tokens, cost and resume state",
+    })`Session`,
+    defaultVisible: false,
+  },
   {
     id: "machineLoad",
     label: msg({ context: "thread details item: CPU, memory and disk use" })`Machine load`,
@@ -105,9 +125,28 @@ export const THREAD_DETAILS_BLOCKS = [
   },
   { id: "automations", group: null, label: msg("Automations") },
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
+  {
+    id: "coordination",
+    group: null,
+    label: msg({
+      context: "thread details item: threads the user put under a coordinator",
+    })`Coordination`,
+  },
+  {
+    id: "outputs",
+    group: null,
+    label: msg({ context: "thread details item: files and images the agent sent" })`Outputs`,
+  },
   { id: "tasks", group: null, label: msg("Agent tasks") },
   { id: "usage", group: null, label: msg("Usage limits") },
   { id: "context", group: null, label: msg("Context window") },
+  {
+    id: "session",
+    group: null,
+    label: msg({
+      context: "thread details item: provider session tokens, cost and resume state",
+    })`Session`,
+  },
   {
     id: "machineLoad",
     group: null,
