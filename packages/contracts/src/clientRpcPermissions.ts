@@ -99,6 +99,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.workflowsDeleteDefinition]: AuthTerminalOperateScope,
   // Force stop kills agent processes, as Stop on a terminal does.
   [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: AuthOrchestrationOperateScope,
+  // Assigning work sends a thread a message; the others send, or change, what a coordinator receives.
+  [ORCHESTRATION_V2_WS_METHODS.assignCoordinationWork]: AuthOrchestrationOperateScope,
+  [ORCHESTRATION_V2_WS_METHODS.setCoordinationSettings]: AuthOrchestrationOperateScope,
+  [ORCHESTRATION_V2_WS_METHODS.deliverCoordinationResults]: AuthOrchestrationOperateScope,
+  [ORCHESTRATION_V2_WS_METHODS.acknowledgeCoordinationResults]: AuthOrchestrationOperateScope,
+  [ORCHESTRATION_V2_WS_METHODS.cancelCoordinationWork]: AuthOrchestrationOperateScope,
   // A guest link hands thread access to someone outside, like a pairing link.
   [WS_METHODS.guestShareCreate]: AuthAccessWriteScope,
   [WS_METHODS.peerLinksLink]: AuthAccessWriteScope,

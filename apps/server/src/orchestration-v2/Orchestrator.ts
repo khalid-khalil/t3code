@@ -7,6 +7,7 @@ import type {
   ProjectId,
   ServerSettings as ServerSettingsValue,
   ThreadGroup,
+  OrchestrationV2ThreadCoordination,
 } from "@t3tools/contracts";
 import {
   latestExecutedRun,
@@ -65,6 +66,7 @@ import {
   type OrchestrationV2ThreadShell,
   COORDINATED_THREADS_LIMIT,
   isListedThreadLineage,
+  THREAD_COORDINATION_MAX_DEPTH,
   type OrchestrationV2ThreadShellSnapshot,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2Subagent,
@@ -666,6 +668,17 @@ export interface OrchestratorV2Shape {
   readonly getThreadTitles: (
     threadIds: ReadonlyArray<ThreadId>,
   ) => Effect.Effect<Record<ThreadId, string>, OrchestratorV2Error>;
+  /** Each thread's durable coordination record, where one exists; it wins over the thread row. */
+  readonly getRecordedCoordinations: (
+    threadIds: ReadonlyArray<ThreadId>,
+  ) => Effect.Effect<
+    ReadonlyMap<ThreadId, OrchestrationV2ThreadCoordination | null>,
+    OrchestratorV2Error
+  >;
+  /** Ids of every thread the durable record places under a coordinator, uncapped. */
+  readonly getCoordinatedThreadIds: (
+    coordinatorThreadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<ThreadId>, OrchestratorV2Error>;
   /** Every live thread under a coordinator, settled and archived ones included. */
   readonly getCoordinatedThreads: (coordinatorThreadId: ThreadId) => Effect.Effect<
     {
@@ -2223,16 +2236,45 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     command: Extract<DispatchCommand, { readonly type: "thread.coordination.apply" }>,
   ) {
     const threadIds = threadCoordinationThreadIds(command.changes);
-    const found = yield* Effect.forEach(threadIds, (threadId) => findThread(threadId));
-    const threads = new Map(
-      found.flatMap((thread) => (thread === null ? [] : [[thread.id, thread] as const])),
+    const threads = new Map<ThreadId, NonNullable<Effect.Success<ReturnType<typeof findThread>>>>();
+    const recorded = new Map<ThreadId, OrchestrationV2ThreadCoordination | null>();
+    const load = Effect.fnUntraced(function* (ids: ReadonlyArray<ThreadId>) {
+      const missing = ids.filter((threadId) => !threads.has(threadId) && !recorded.has(threadId));
+      if (missing.length === 0) return;
+      for (const thread of yield* Effect.forEach(missing, (threadId) => findThread(threadId))) {
+        if (thread !== null) threads.set(thread.id, thread);
+      }
+      const records = yield* projectionStore
+        .getRecordedCoordinations(missing)
+        .pipe(mapDispatchError(command));
+      for (const [threadId, coordination] of records) recorded.set(threadId, coordination);
+    });
+    yield* load(threadIds);
+    // Every coordinator above the named threads, so a cycle or a too-deep tree shows.
+    let frontier: ReadonlyArray<ThreadId> = threadIds;
+    for (let level = 0; level < THREAD_COORDINATION_MAX_DEPTH && frontier.length > 0; level++) {
+      const above = frontier.flatMap((threadId) => {
+        const coordinator =
+          (recorded.has(threadId) ? recorded.get(threadId) : threads.get(threadId)?.coordination)
+            ?.coordinatorThreadId ?? null;
+        return coordinator === null ? [] : [coordinator];
+      });
+      frontier = above.filter((threadId) => !threads.has(threadId) && !recorded.has(threadId));
+      yield* load(frontier);
+    }
+    // Two levels of threads below the changed threads measure the levels a move carries along.
+    const childrenOf = new Map(
+      yield* projectionStore.listCoordinatedThreadIds(threadIds).pipe(mapDispatchError(command)),
     );
-    const childrenOf = yield* projectionStore
-      .listCoordinatedThreadIds(threadIds)
-      .pipe(mapDispatchError(command));
-    const recorded = yield* projectionStore
-      .getRecordedCoordinations(threadIds)
-      .pipe(mapDispatchError(command));
+    const childIds = [...new Set([...childrenOf.values()].flat())].filter(
+      (threadId) => !childrenOf.has(threadId),
+    );
+    if (childIds.length > 0) {
+      const below = yield* projectionStore
+        .listCoordinatedThreadIds(childIds)
+        .pipe(mapDispatchError(command));
+      for (const [threadId, children] of below) childrenOf.set(threadId, children);
+    }
     const now = yield* DateTime.now;
     const plan = planThreadCoordination({
       changes: command.changes,
@@ -2241,6 +2283,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       childrenOf,
       recorded,
       now,
+      // A command without an author is the user's; only the server's agent paths set one.
+      setBy: command.setBy ?? { actor: "user" },
     });
     if (!plan.ok) {
       return yield* new OrchestratorDispatchError({
@@ -19213,7 +19257,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
       if (refused !== undefined) {
         // The same command can commit between the receipt read and this plan; its retry replays.
-        const raced = yield* readReceipt;
+        // A failed re-read keeps the refusal, which says what was wrong with the change.
+        const raced = yield* readReceipt.pipe(
+          Effect.tapError((error) =>
+            Effect.logWarning("Coordination receipt re-read failed", {
+              commandId: command.commandId,
+              cause: error,
+            }),
+          ),
+          Effect.orElseSucceed(() => Option.none()),
+        );
         if (Option.isNone(raced)) return yield* refused;
         return yield* answerReceipt(raced.value);
       }
@@ -20175,6 +20228,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     getThreadTitles: Effect.fn("OrchestratorV2.getThreadTitles")(function (threadIds) {
       return projectionStore.getThreadTitles(threadIds).pipe(Effect.mapError(shellProjectionError));
     }),
+    getRecordedCoordinations: Effect.fn("OrchestratorV2.getRecordedCoordinations")(function* (
+      threadIds,
+    ) {
+      return yield* projectionStore.getRecordedCoordinations(threadIds);
+    }, Effect.mapError(shellProjectionError)),
+    getCoordinatedThreadIds: Effect.fn("OrchestratorV2.getCoordinatedThreadIds")(function* (
+      coordinatorThreadId,
+    ) {
+      return (
+        (yield* projectionStore.listCoordinatedThreadIds([coordinatorThreadId])).get(
+          coordinatorThreadId,
+        ) ?? []
+      );
+    }, Effect.mapError(shellProjectionError)),
     getCoordinatedThreads: Effect.fn("OrchestratorV2.getCoordinatedThreads")(function* (
       coordinatorThreadId,
     ) {

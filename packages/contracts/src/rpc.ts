@@ -311,6 +311,7 @@ import {
   OrchestrationV2ForceStopThreadError,
   OrchestrationV2DispatchCommandError,
   OrchestrationV2GetShellSnapshotError,
+  OrchestrationV2CoordinationWorkError,
   OrchestrationV2CommandOutputError,
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2RpcSchemas,
@@ -2403,6 +2404,55 @@ const WsOrchestrationV2GetCoordinatedThreadsRpc = Rpc.make(
   },
 );
 
+const coordinationWorkRpc = <
+  const Tag extends
+    | typeof ORCHESTRATION_V2_WS_METHODS.getCoordinationWork
+    | typeof ORCHESTRATION_V2_WS_METHODS.assignCoordinationWork
+    | typeof ORCHESTRATION_V2_WS_METHODS.setCoordinationSettings
+    | typeof ORCHESTRATION_V2_WS_METHODS.deliverCoordinationResults
+    | typeof ORCHESTRATION_V2_WS_METHODS.acknowledgeCoordinationResults
+    | typeof ORCHESTRATION_V2_WS_METHODS.cancelCoordinationWork,
+  Input extends Schema.Top,
+  Output extends Schema.Top,
+>(
+  tag: Tag,
+  schemas: { readonly input: Input; readonly output: Output },
+) =>
+  Rpc.make(tag, {
+    payload: schemas.input,
+    success: schemas.output,
+    error: Schema.Union([
+      OrchestrationV2CoordinationWorkError,
+      OrchestrationV2GetShellSnapshotError,
+      EnvironmentAuthorizationError,
+    ]),
+  });
+
+const WsOrchestrationV2GetCoordinationWorkRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.getCoordinationWork,
+  OrchestrationV2RpcSchemas.getCoordinationWork,
+);
+const WsOrchestrationV2AssignCoordinationWorkRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.assignCoordinationWork,
+  OrchestrationV2RpcSchemas.assignCoordinationWork,
+);
+const WsOrchestrationV2SetCoordinationSettingsRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.setCoordinationSettings,
+  OrchestrationV2RpcSchemas.setCoordinationSettings,
+);
+const WsOrchestrationV2DeliverCoordinationResultsRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.deliverCoordinationResults,
+  OrchestrationV2RpcSchemas.deliverCoordinationResults,
+);
+const WsOrchestrationV2AcknowledgeCoordinationResultsRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.acknowledgeCoordinationResults,
+  OrchestrationV2RpcSchemas.acknowledgeCoordinationResults,
+);
+const WsOrchestrationV2CancelCoordinationWorkRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.cancelCoordinationWork,
+  OrchestrationV2RpcSchemas.cancelCoordinationWork,
+);
+
 const WsOrchestrationV2GetContextBreakdownRpc = Rpc.make(
   ORCHESTRATION_V2_WS_METHODS.getContextBreakdown,
   {
@@ -3006,6 +3056,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetThreadFamilyRpc,
   WsOrchestrationV2GetThreadTitlesRpc,
   WsOrchestrationV2GetCoordinatedThreadsRpc,
+  WsOrchestrationV2GetCoordinationWorkRpc,
+  WsOrchestrationV2AssignCoordinationWorkRpc,
+  WsOrchestrationV2SetCoordinationSettingsRpc,
+  WsOrchestrationV2DeliverCoordinationResultsRpc,
+  WsOrchestrationV2AcknowledgeCoordinationResultsRpc,
+  WsOrchestrationV2CancelCoordinationWorkRpc,
   WsOrchestrationV2GetContextBreakdownRpc,
   WsOrchestrationV2GetThreadLinkMetadataRpc,
   WsOrchestrationV2GetWorktreeThreadIdsRpc,

@@ -188,7 +188,13 @@ import {
   resolveThreadRouteTarget,
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
+import { canCoordinateThread } from "./coordination/coordinateUnder.logic";
 import {
+  openCoordinateUnderDialog,
+  useApplyCoordinationChange,
+} from "./coordination/CoordinateUnderDialog";
+import {
+  deriveSidebarRowRelations,
   nestSidebarThreads,
   sidebarOrderKeys,
   sidebarShowUnderCandidates,
@@ -1480,6 +1486,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
+  const applyCoordinationChange = useApplyCoordinationChange();
+  const rowRelations = deriveSidebarRowRelations({ threads, displayParents, displayParentByKey });
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
       sections: [
@@ -3348,6 +3356,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 },
                 snoozePresets,
                 confirmsDelete: confirmThreadDelete,
+                ...(canCoordinateThread(thread)
+                  ? { coordination: { coordinated: thread.coordination != null } }
+                  : {}),
                 sidebarNesting: {
                   nested: displayParentByKey.has(threadKey),
                   overridden: Object.hasOwn(displayParents, threadKey),
@@ -3403,6 +3414,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
             return;
+          case "coordinate-under":
+            openCoordinateUnderDialog({ environmentId: thread.environmentId, threadId: thread.id });
+            return;
+          case "coordination-stop": {
+            const coordinatorThreadId = thread.coordination?.coordinatorThreadId;
+            if (coordinatorThreadId === undefined) return;
+            const error = await applyCoordinationChange(
+              thread.environmentId,
+              [
+                {
+                  threadId: thread.id,
+                  coordinatorThreadId: null,
+                  expectedCoordinatorThreadId: coordinatorThreadId,
+                },
+              ],
+              gt`Coordination stopped`,
+            );
+            if (error !== null) {
+              toastManager.add({
+                type: "error",
+                title: gt`Coordination was not changed`,
+                description: error,
+              });
+            }
+            return;
+          }
           case "sidebar-top-level":
             useUiStateStore.getState().setSidebarDisplayParent(threadKey, null);
             return;
@@ -3954,6 +3991,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           nested={displayParentByKey.has(threadKey)}
+                          coordinated={rowRelations.get(threadKey)?.coordinated}
+                          coordinatorTitle={rowRelations.get(threadKey)?.coordinatorTitle}
+                          coordinatesCount={rowRelations.get(threadKey)?.coordinatesCount}
+                          placedUnderTitle={rowRelations.get(threadKey)?.placedUnderTitle}
                           lastInGroup={
                             outline?.collapsed === true || outline?.members.at(-1) === thread
                           }

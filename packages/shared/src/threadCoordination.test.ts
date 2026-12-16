@@ -121,7 +121,6 @@ describe("planThreadCoordination", () => {
         change("b", null, null),
         change("sub", "master"),
         change("side", "master"),
-        change("other", "master"),
         change("coordinated", "archivedMaster", "master"),
         change("ghost", "master"),
       ],
@@ -136,7 +135,6 @@ describe("planThreadCoordination", () => {
         "missing",
         "notCoordinatable",
         "notCoordinatable",
-        "otherProject",
       ].toSorted(),
     );
     for (const problem of result.problems) {
@@ -149,26 +147,70 @@ describe("planThreadCoordination", () => {
     expect(result.ok ? [] : result.problems.map((problem) => problem.kind)).toEqual(["self"]);
   });
 
-  it("keeps coordination one level deep", () => {
-    const underCoordinated = plan({ master: {}, lead: { coordinator: "master" }, a: {} }, [
-      change("a", "lead"),
+  it("allows an overall coordinator over section coordinators that keep their threads", () => {
+    // overall > section > a is three levels, the most allowed.
+    const sectionUnderOverall = plan({ overall: {}, section: {}, a: { coordinator: "section" } }, [
+      change("section", "overall"),
     ]);
-    expect(underCoordinated.ok ? [] : underCoordinated.problems.map((p) => p.kind)).toEqual([
-      "coordinatorIsCoordinated",
+    expect(sectionUnderOverall.ok).toBe(true);
+    const childOfSection = plan({ overall: {}, section: { coordinator: "overall" }, a: {} }, [
+      change("a", "section"),
     ]);
-    const coordinatorMovesUnder = plan({ master: {}, other: {}, a: { coordinator: "master" } }, [
-      change("master", "other"),
+    expect(childOfSection.ok).toBe(true);
+  });
+
+  it("refuses a fourth level, from above or below", () => {
+    const below = plan(
+      { top: {}, section: { coordinator: "top" }, lead: { coordinator: "section" }, a: {} },
+      [change("a", "lead")],
+    );
+    expect(below.ok ? [] : below.problems).toEqual([
+      { kind: "tooDeep", threadId: id("a"), coordinatorThreadId: id("lead"), levels: 4 },
     ]);
+    // A thread that coordinates two levels cannot go under anything.
+    const above = plan(
+      { top: {}, section: {}, lead: { coordinator: "section" }, a: { coordinator: "lead" } },
+      [change("section", "top")],
+    );
+    expect(above.ok ? [] : above.problems.map((problem) => problem.kind)).toEqual(["tooDeep"]);
+  });
+
+  it("refuses a cycle, including one closed inside a single change", () => {
+    const direct = plan({ a: {}, b: { coordinator: "a" } }, [change("a", "b")]);
+    expect(direct.ok ? [] : direct.problems.map((problem) => problem.kind)).toEqual(["cycle"]);
+    const inOneChange = plan({ a: {}, b: {} }, [change("a", "b"), change("b", "a")]);
+    expect(inOneChange.ok ? [] : inOneChange.problems.map((problem) => problem.kind)).toEqual([
+      "cycle",
+      "cycle",
+    ]);
+  });
+
+  it("links across projects, since a link grants no access", () => {
     expect(
-      coordinatorMovesUnder.ok ? [] : coordinatorMovesUnder.problems.map((p) => p.kind),
-    ).toEqual(["coordinatesOthers"]);
-    // Moving every child away in the same change makes it allowed.
-    expect(
-      plan({ master: {}, other: {}, a: { coordinator: "master" } }, [
-        change("a", null, "master"),
-        change("master", "other"),
+      plan({ overall: { projectId: ProjectId.make("project-b") }, section: {} }, [
+        change("section", "overall"),
       ]).ok,
     ).toBe(true);
+  });
+
+  it("records who made each new link", () => {
+    const result = planThreadCoordination({
+      changes: [change("a", "master")],
+      threads: threads({ master: {}, a: {} }),
+      childrenOf: new Map(),
+      now,
+      setBy: { actor: "agent", threadId: id("master") },
+    });
+    expect(result.ok ? result.updates : []).toEqual([
+      {
+        threadId: id("a"),
+        coordination: {
+          coordinatorThreadId: id("master"),
+          setAt: now,
+          setBy: { actor: "agent", threadId: id("master") },
+        },
+      },
+    ]);
   });
 
   it("treats a change that already holds as a no-op", () => {
@@ -302,12 +344,14 @@ describe("planThreadCoordination", () => {
     ]);
   });
 
-  it("refuses two levels created inside one change", () => {
-    const result = plan({ a: {}, b: {}, c: {} }, [change("a", "b"), change("b", "c")]);
-    expect(result.ok ? [] : result.problems.map((problem) => problem.kind).toSorted()).toEqual([
-      "coordinatesOthers",
-      "coordinatorIsCoordinated",
+  it("counts levels created inside one change", () => {
+    expect(plan({ a: {}, b: {}, c: {} }, [change("a", "b"), change("b", "c")]).ok).toBe(true);
+    const four = plan({ a: {}, b: {}, c: {}, d: {} }, [
+      change("a", "b"),
+      change("b", "c"),
+      change("c", "d"),
     ]);
+    expect(four.ok ? [] : four.problems.map((problem) => problem.kind)).toContain("tooDeep");
   });
 
   it("allows swapping a coordinator and its only thread in one change", () => {

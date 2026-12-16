@@ -1,6 +1,8 @@
 import {
   isListedThreadLineage,
   THREAD_COORDINATION_MAX_CHANGES,
+  THREAD_COORDINATION_MAX_DEPTH,
+  type OrchestrationV2CoordinationSetBy,
   type OrchestrationV2AppThread,
   type OrchestrationV2ThreadCoordination,
   type OrchestrationV2ThreadCoordinationChange,
@@ -9,9 +11,10 @@ import {
 import type * as DateTime from "effect/DateTime";
 
 /**
- * Coordination is an explicit relation the user sets between existing threads. It is kept apart
- * from lineage on purpose: nothing routes, hides, settles or deletes threads by it. This module
- * decides whether a change is allowed, all or none; `invertThreadCoordinationChanges` undoes it.
+ * Coordination is an explicit relation between existing threads, kept apart from lineage on
+ * purpose: nothing hides, settles or deletes threads by it, and it grants no access. Trees are at
+ * most `THREAD_COORDINATION_MAX_DEPTH` levels and may span projects. This module decides whether
+ * a change is allowed, all or none; `invertThreadCoordinationChanges` undoes it.
  */
 
 type CoordinatedThread = Pick<
@@ -47,21 +50,18 @@ export type ThreadCoordinationProblem =
       readonly threadId: ThreadId;
       readonly coordinatorThreadId: ThreadId;
     }
+  /** The coordinator is the thread itself, or below it. */
   | {
-      readonly kind: "otherProject";
+      readonly kind: "cycle";
       readonly threadId: ThreadId;
       readonly coordinatorThreadId: ThreadId;
     }
-  /** Coordination is one level deep: a coordinator cannot itself be under one. */
+  /** The tree would have more than `THREAD_COORDINATION_MAX_DEPTH` levels. */
   | {
-      readonly kind: "coordinatorIsCoordinated";
+      readonly kind: "tooDeep";
       readonly threadId: ThreadId;
       readonly coordinatorThreadId: ThreadId;
-    }
-  | {
-      readonly kind: "coordinatesOthers";
-      readonly threadId: ThreadId;
-      readonly childCount: number;
+      readonly levels: number;
     };
 
 export interface ThreadCoordinationUpdate {
@@ -94,8 +94,9 @@ export function threadCoordinationThreadIds(
 
 /**
  * Checks a change against the threads as they are now. `threads` holds every id from
- * `threadCoordinationThreadIds`; `childrenOf` holds each of those threads' current coordinated
- * threads. Any problem fails the whole change, and every problem is reported at once.
+ * `threadCoordinationThreadIds` and every coordinator above them; `childrenOf` holds the current
+ * coordinated threads of each changed thread and of those threads' children, enough to measure
+ * the levels below. Any problem fails the whole change, and every problem is reported at once.
  */
 export function planThreadCoordination(input: {
   readonly changes: ReadonlyArray<OrchestrationV2ThreadCoordinationChange>;
@@ -109,6 +110,8 @@ export function planThreadCoordination(input: {
    */
   readonly recorded?: ReadonlyMap<ThreadId, OrchestrationV2ThreadCoordination | null>;
   readonly now: DateTime.Utc;
+  /** Recorded on every link the change makes; absent is the user. */
+  readonly setBy?: OrchestrationV2CoordinationSetBy;
 }): ThreadCoordinationPlan {
   const { changes, threads, childrenOf } = input;
   const recorded = input.recorded ?? new Map<ThreadId, OrchestrationV2ThreadCoordination | null>();
@@ -141,13 +144,38 @@ export function planThreadCoordination(input: {
     const change = byThread.get(threadId);
     return change === undefined ? currentCoordinator(threadId) : change.coordinatorThreadId;
   };
-  const finalChildCount = (threadId: ThreadId): number => {
+  const finalChildren = (threadId: ThreadId): ReadonlySet<ThreadId> => {
     const children = new Set(childrenOf.get(threadId) ?? []);
     for (const [childId, change] of byThread) {
       if (change.coordinatorThreadId === threadId) children.add(childId);
       else children.delete(childId);
     }
-    return children.size;
+    return children;
+  };
+  // Coordinators above `threadId` once the change applies, nearest first. Stops at a repeat, so a
+  // cycle the change would close reads as the thread appearing above itself.
+  const finalAncestors = (threadId: ThreadId): ReadonlyArray<ThreadId> => {
+    const above: Array<ThreadId> = [];
+    let next = finalCoordinator(threadId);
+    while (
+      next !== null &&
+      !above.includes(next) &&
+      above.length <= THREAD_COORDINATION_MAX_DEPTH
+    ) {
+      above.push(next);
+      next = finalCoordinator(next);
+    }
+    return above;
+  };
+  // Levels below `threadId`, 0 for none; deeper than the limit is never needed.
+  const finalLevelsBelow = (threadId: ThreadId, seen: ReadonlySet<ThreadId>): number => {
+    if (seen.size > THREAD_COORDINATION_MAX_DEPTH) return 0;
+    let deepest = 0;
+    for (const child of finalChildren(threadId)) {
+      if (seen.has(child)) continue;
+      deepest = Math.max(deepest, 1 + finalLevelsBelow(child, new Set([...seen, child])));
+    }
+    return deepest;
   };
 
   for (const change of byThread.values()) {
@@ -194,19 +222,16 @@ export function planThreadCoordination(input: {
         coordinatorThreadId,
       });
     }
-    if (coordinator.projectId !== thread.projectId) {
-      problems.push({ kind: "otherProject", threadId: change.threadId, coordinatorThreadId });
+    const ancestors = finalAncestors(coordinatorThreadId);
+    if (ancestors.includes(change.threadId)) {
+      problems.push({ kind: "cycle", threadId: change.threadId, coordinatorThreadId });
+      continue;
     }
-    if (finalCoordinator(coordinatorThreadId) !== null) {
-      problems.push({
-        kind: "coordinatorIsCoordinated",
-        threadId: change.threadId,
-        coordinatorThreadId,
-      });
-    }
-    const childCount = finalChildCount(change.threadId);
-    if (childCount > 0) {
-      problems.push({ kind: "coordinatesOthers", threadId: change.threadId, childCount });
+    // The coordinator's ancestors, the coordinator, the thread, and the levels below the thread.
+    const levels =
+      ancestors.length + 2 + finalLevelsBelow(change.threadId, new Set([change.threadId]));
+    if (levels > THREAD_COORDINATION_MAX_DEPTH) {
+      problems.push({ kind: "tooDeep", threadId: change.threadId, coordinatorThreadId, levels });
     }
   }
 
@@ -228,7 +253,11 @@ export function planThreadCoordination(input: {
       coordination:
         change.coordinatorThreadId === null
           ? null
-          : { coordinatorThreadId: change.coordinatorThreadId, setAt: input.now },
+          : {
+              coordinatorThreadId: change.coordinatorThreadId,
+              setAt: input.now,
+              ...(input.setBy === undefined ? {} : { setBy: input.setBy }),
+            },
     });
   }
   return { ok: true, updates };
@@ -269,12 +298,10 @@ export function describeThreadCoordinationProblem(problem: ThreadCoordinationPro
       return `${problem.threadId}: coordinator ${problem.coordinatorThreadId} does not exist or was deleted.`;
     case "coordinatorArchived":
       return `${problem.threadId}: coordinator ${problem.coordinatorThreadId} is archived.`;
-    case "otherProject":
-      return `${problem.threadId}: coordinator ${problem.coordinatorThreadId} is in another project.`;
-    case "coordinatorIsCoordinated":
-      return `${problem.threadId}: coordinator ${problem.coordinatorThreadId} is itself under a coordinator.`;
-    case "coordinatesOthers":
-      return `${problem.threadId} coordinates ${problem.childCount} threads and cannot be put under another.`;
+    case "cycle":
+      return `${problem.threadId}: coordinator ${problem.coordinatorThreadId} is the thread itself or one of the threads under it.`;
+    case "tooDeep":
+      return `${problem.threadId}: putting it under ${problem.coordinatorThreadId} makes ${problem.levels} levels; the most is ${THREAD_COORDINATION_MAX_DEPTH}.`;
   }
 }
 

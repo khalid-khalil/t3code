@@ -158,7 +158,7 @@ const isProcessAlive = (pid: number): boolean => {
 };
 
 // The runtime PID catches idle servers; leftover -shm files can come from read-only connections.
-const ensureNotInUse = Effect.fn("ensureDevDbNotInUse")(function* (databasePath: string) {
+export const ensureNotInUse = Effect.fn("ensureDevDbNotInUse")(function* (databasePath: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
@@ -211,11 +211,23 @@ const RECOVERY_KIND_SET = {
   "delegated-completions": true,
   "unread-steers": true,
 } satisfies Record<ProjectionStore.ProjectionRecoveryKind, true>;
-const RECOVERY_KINDS = Object.keys(
+export const RECOVERY_KINDS = Object.keys(
   RECOVERY_KIND_SET,
 ) as ReadonlyArray<ProjectionStore.ProjectionRecoveryKind>;
 
+// Settings are cleared so copied data never wakes a coordinator, and work never sent is cancelled
+// below, because startup would otherwise send it. Sent and finished assignments stay as history.
+/** Startup sends queued work that has no run yet; in a copy that would start a real turn. */
+export const cancelUnsentCoordinationWork = (sql: SqlClient.SqlClient) => sql`
+  UPDATE orchestration_v2_coordination_assignments
+  SET status = 'cancelled',
+      completed_at = COALESCE(completed_at, updated_at),
+      delivered_at = COALESCE(delivered_at, updated_at),
+      acknowledged_at = COALESCE(acknowledged_at, updated_at)
+  WHERE status = 'queued' AND child_run_id IS NULL`;
+
 const CLEARED_TABLES: ReadonlyArray<string> = [
+  "orchestration_v2_coordination_settings",
   "scheduled_tasks",
   "orchestration_v2_effect_outbox",
   "orchestration_v2_thread_launch_workflows",
@@ -572,6 +584,7 @@ const pruneSnapshot = Effect.fn("pruneDevDbSnapshot")(function* (input: RunMigra
       for (const table of CLEARED_TABLES) {
         yield* sql`DELETE FROM ${sql(table)}`;
       }
+      yield* cancelUnsentCoordinationWork(sql);
     }),
   );
 

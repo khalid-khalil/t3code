@@ -4472,6 +4472,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
     {
       ...shell("thread:a-awake", "project:a", false),
       title: "Re\u0301sume\u0301 parser fix",
+      coordination: {
+        coordinatorThreadId: ThreadId.make("thread:a-snoozed"),
+        setAt: DateTime.makeUnsafe("2026-01-03T00:00:00Z"),
+      },
     },
     shell("thread:b-snoozed", "project:b", true, true, true),
     {
@@ -4483,6 +4487,18 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
       ...shell("thread:c-settled", "project:c", false),
       settledOverride: "settled",
       settledAt: DateTime.makeUnsafe("2026-01-02T00:00:00Z"),
+    },
+    {
+      ...shell("thread:d-subagent", "project:d", false),
+      lineage: {
+        parentThreadId: ThreadId.make("thread:d-parent"),
+        relationshipToParent: "subagent",
+        rootThreadId: ThreadId.make("thread:d-parent"),
+      },
+      coordination: {
+        coordinatorThreadId: ThreadId.make("thread:d-parent"),
+        setAt: DateTime.makeUnsafe("2026-01-03T00:00:00Z"),
+      },
     },
     {
       ...shell("thread:c-awaiting-command", "project:c", false),
@@ -4502,6 +4518,12 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
                 (input.projectId === undefined || thread.projectId === input.projectId) &&
                 (!input.liveCandidatesOnly || isLiveSubagentShell(thread)),
             ),
+          ),
+        getCoordinatedThreadIds: (coordinatorThreadId) =>
+          Effect.succeed(
+            shells
+              .filter((thread) => thread.coordination?.coordinatorThreadId === coordinatorThreadId)
+              .map((thread) => thread.id),
           ),
         getShellSnapshot: (options) => {
           const threadIds = options?.threadIds ?? shells.map((thread) => thread.id);
@@ -4573,6 +4595,42 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
         listed.threads.map((thread) => thread.threadId),
         ["thread:a-awaiting-command"],
       );
+    }).pipe(Effect.provide(service)),
+  );
+
+  it.effect("lists only a coordinator's threads and names each thread's coordinator", () =>
+    Effect.gen(function* () {
+      const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const coordinated = yield* mcp.listThreads(client, {
+        projectId: ProjectId.make("project:a"),
+        coordinatedBy: ThreadId.make("thread:a-snoozed"),
+      });
+      assert.deepStrictEqual(
+        [
+          coordinated.threads.map((thread) => [thread.threadId, thread.coordinatorThreadId]),
+          coordinated.total,
+        ],
+        [[["thread:a-awake", "thread:a-snoozed"]], 1],
+      );
+      const all = yield* mcp.listThreads(client, { projectId: ProjectId.make("project:a") });
+      assert.deepStrictEqual(
+        all.threads.map((thread) => [thread.threadId, thread.coordinatorThreadId]),
+        [
+          ["thread:a-snoozed", undefined],
+          ["thread:a-awake", "thread:a-snoozed"],
+          ["thread:a-awaiting-command", undefined],
+        ],
+      );
+      const subagents = yield* mcp.listThreads(client, { projectId: ProjectId.make("project:d") });
+      assert.deepStrictEqual(
+        subagents.threads.map((thread) => [thread.threadId, thread.coordinatorThreadId]),
+        [["thread:d-subagent", undefined]],
+      );
+      const staleRecord = yield* mcp.listThreads(client, {
+        projectId: ProjectId.make("project:d"),
+        coordinatedBy: ThreadId.make("thread:d-parent"),
+      });
+      assert.deepStrictEqual([staleRecord.threads, staleRecord.total], [[], 0]);
     }).pipe(Effect.provide(service)),
   );
 

@@ -26,7 +26,8 @@ export default Effect.gen(function* () {
       json_extract(payload_json, '$.coordination.coordinatorThreadId'),
       json_extract(payload_json, '$.coordination.setAt')
     FROM orchestration_v2_projection_threads
-    WHERE json_type(payload_json, '$.coordination') IS NOT NULL
+    WHERE json_valid(payload_json)
+      AND json_type(payload_json, '$.coordination') IS NOT NULL
     ON CONFLICT (thread_id) DO NOTHING
   `;
 });

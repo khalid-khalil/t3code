@@ -112,6 +112,11 @@ export function withCreationProvenance(
       } = command;
       return { ...rest, ...provenance };
     }
+    case "thread.coordination.apply": {
+      // Only the server records an agent as a link's author, so a client's change is the user's.
+      const { setBy: _setBy, ...rest } = command;
+      return rest;
+    }
     case "message.dispatch":
     case "runtime-request.respond":
     case "thread.fork":
@@ -525,6 +530,8 @@ export interface ThreadManagementServiceShape {
   readonly getThreadLinkMetadata: Orchestrator.OrchestratorV2["Service"]["getThreadLinkMetadata"];
   readonly getThreadTitles: Orchestrator.OrchestratorV2["Service"]["getThreadTitles"];
   readonly getCoordinatedThreads: Orchestrator.OrchestratorV2["Service"]["getCoordinatedThreads"];
+  readonly getCoordinatedThreadIds: Orchestrator.OrchestratorV2["Service"]["getCoordinatedThreadIds"];
+  readonly getRecordedCoordinations: Orchestrator.OrchestratorV2["Service"]["getRecordedCoordinations"];
   /** What fills the thread's active provider session's context, as the provider estimates it. */
   readonly getContextBreakdown: (
     threadId: ThreadId,
@@ -2364,6 +2371,8 @@ const make = Effect.gen(function* () {
     ),
     getThreadTitles: orchestrator.getThreadTitles,
     getCoordinatedThreads: orchestrator.getCoordinatedThreads,
+    getCoordinatedThreadIds: orchestrator.getCoordinatedThreadIds,
+    getRecordedCoordinations: orchestrator.getRecordedCoordinations,
     getThreadLinkMetadata: orchestrator.getThreadLinkMetadata,
     listProjectThreads,
     sendToThread,

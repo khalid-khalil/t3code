@@ -596,6 +596,7 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
     switch (source.kind) {
       case "subagent":
       case "delegated_task":
+      case "coordination":
         return "hammer";
       case "command":
         return "command";

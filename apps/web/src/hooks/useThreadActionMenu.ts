@@ -23,6 +23,11 @@ import {
 } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
+import {
+  openCoordinateUnderDialog,
+  useApplyCoordinationChange,
+} from "../components/coordination/coordinationActions";
+import { canCoordinateThread } from "../components/coordination/coordinateUnder.logic";
 
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
@@ -113,6 +118,7 @@ export function useThreadActionMenu(input: {
     turnThreadIntoProject,
   } = useThreadActions();
   const setThreadGroups = useSetThreadGroups();
+  const applyCoordinationChange = useApplyCoordinationChange();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -184,6 +190,9 @@ export function useThreadActionMenu(input: {
         canContinueElsewhere:
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+        ...(canCoordinateThread(thread)
+          ? { coordination: { coordinated: thread.coordination != null } }
+          : {}),
         ...(shortcutLabel ? { shortcutLabel } : {}),
       },
       m,
@@ -238,6 +247,32 @@ export function useThreadActionMenu(input: {
         }
       };
       switch (action) {
+        case "coordinate-under":
+          openCoordinateUnderDialog({ environmentId: thread.environmentId, threadId: thread.id });
+          return;
+        case "coordination-stop": {
+          const coordinatorThreadId = thread.coordination?.coordinatorThreadId;
+          if (coordinatorThreadId === undefined) return;
+          const error = await applyCoordinationChange(
+            thread.environmentId,
+            [
+              {
+                threadId: thread.id,
+                coordinatorThreadId: null,
+                expectedCoordinatorThreadId: coordinatorThreadId,
+              },
+            ],
+            m(msg("Coordination stopped")),
+          );
+          if (error !== null) {
+            toastManager.add({
+              type: "error",
+              title: m(msg("Coordination was not changed")),
+              description: error,
+            });
+          }
+          return;
+        }
         case "group":
           openThreadGroupDialog({ kind: "add", threads: [thread] });
           return;

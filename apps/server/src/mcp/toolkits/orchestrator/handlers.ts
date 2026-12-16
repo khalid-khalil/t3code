@@ -1,13 +1,16 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
+import * as CoordinationWorkService from "../../../orchestration-v2/CoordinationWorkService.ts";
 import { readCaller } from "../../threadAccess.ts";
+import { assignWork, coordinateThread, coordinationResults } from "./coordination.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ToolFailures from "../../ToolFailures.ts";
@@ -328,6 +331,34 @@ const handlers = {
         return yield* service.forceStopThread(scope, input);
       }),
   ),
-} satisfies McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>;
+} satisfies Omit<
+  McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>,
+  keyof ReturnType<typeof coordinationHandlers>
+>;
 
-export const layer = McpToolAccess.toLayer(OrchestratorToolkit, handlers);
+const COORDINATION_HERE = "Coordination links stay within one environment. Omit environmentId.";
+
+const coordinationHandlers = (
+  work: Option.Option<CoordinationWorkService.CoordinationWorkService["Service"]>,
+) =>
+  ({
+    t3_thread_coordinate: McpToolAccess.actsAsCallerHere(COORDINATION_HERE, coordinateThread),
+    t3_coordination_assign: McpToolAccess.writesThreads(
+      (input) => [input.threadId],
+      (input) => assignWork(work, input),
+      { onlyHere: COORDINATION_HERE },
+    ),
+    t3_coordination_results: McpToolAccess.actsAsCallerHere(COORDINATION_HERE, (input) =>
+      coordinationResults(work, input),
+    ),
+  }) satisfies Partial<McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>>;
+
+// Optional while building, like the peer services: a server without coordination work still serves
+// every other tool, and these three say so when called.
+export const layer = McpToolAccess.toLayer(
+  OrchestratorToolkit,
+  Effect.map(Effect.serviceOption(CoordinationWorkService.CoordinationWorkService), (work) => ({
+    ...handlers,
+    ...coordinationHandlers(work),
+  })),
+);

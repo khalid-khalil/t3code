@@ -2,6 +2,7 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  deriveSidebarRowRelations,
   nestSidebarThreads,
   sidebarOrderKeys,
   sidebarShowUnderCandidates,
@@ -119,18 +120,25 @@ describe("nestSidebarThreads", () => {
     ).toEqual({ order: ["a", "b", "c"], nested: [] });
   });
 
-  it("nests one level deep: a parent with a parent keeps its children in place", () => {
+  it("nests one level deep, keeping a section coordinator in place with its threads", () => {
+    // root > section > leaf: the section has threads of its own, so it stays put and they nest.
     expect(
       nest([
-        thread("grandchild", { coordinator: "child" }),
+        thread("leaf", { coordinator: "section" }),
         thread("root"),
-        thread("child", { coordinator: "root" }),
+        thread("section", { coordinator: "root" }),
         thread("sibling", { coordinator: "root" }),
       ]),
     ).toEqual({
-      order: ["grandchild", "root", "child", "sibling"],
-      nested: [key("child"), key("sibling")],
+      order: ["root", "sibling", "section", "leaf"],
+      nested: [key("leaf"), key("sibling")],
     });
+  });
+
+  it("never loops on a cycle", () => {
+    expect(
+      nest([thread("a", { coordinator: "b" }), thread("b", { coordinator: "a" })]).nested,
+    ).toEqual([]);
   });
 
   it("returns the same list when nothing nests", () => {
@@ -201,10 +209,9 @@ describe("sidebarOrderKeys", () => {
 });
 
 describe("sidebarShowUnderCandidates", () => {
-  it("offers other parents in the same project, newest first, without self or own children", () => {
+  it("offers other parents in the same project, newest first, without self", () => {
     const threads = [
       thread("self", { updatedAt: "2026-12-01T00:00:05.000Z" }),
-      thread("own-child", { coordinator: "self", updatedAt: "2026-12-01T00:00:09.000Z" }),
       thread("old", { updatedAt: "2026-12-01T00:00:01.000Z" }),
       thread("new", { updatedAt: "2026-12-01T00:00:08.000Z" }),
       thread("elsewhere", { project: "project-2", updatedAt: "2026-12-01T00:00:07.000Z" }),
@@ -221,20 +228,40 @@ describe("sidebarShowUnderCandidates", () => {
     expect(ids(1)).toEqual(["new"]);
   });
 
-  it("leaves out rows that cannot take children: held top level by the cap or by a cycle", () => {
+  it("leaves out rows that would leave their coordinator, but keeps ones with children of their own", () => {
     const threads = [
       thread("self"),
       thread("root"),
       thread("mid", { coordinator: "root" }),
       thread("capped", { coordinator: "mid" }),
-      thread("loop-a", { coordinator: "loop-b" }),
-      thread("loop-b", { coordinator: "loop-a" }),
+      thread("leaf", { coordinator: "root" }),
     ];
     expect(
-      sidebarShowUnderCandidates({ threads, threadKey: key("self"), displayParents: {} }).map(
-        (entry) => entry.id as string,
-      ),
-    ).toEqual(["root"]);
+      sidebarShowUnderCandidates({ threads, threadKey: key("self"), displayParents: {} })
+        .map((entry) => entry.id as string)
+        .toSorted(),
+    ).toEqual(["mid", "root"]);
+  });
+
+  it("offers nothing for a thread that has children in the list", () => {
+    const threads = [thread("lead"), thread("a", { coordinator: "lead" }), thread("other")];
+    expect(
+      sidebarShowUnderCandidates({ threads, threadKey: key("lead"), displayParents: {} }),
+    ).toEqual([]);
+  });
+
+  it("keeps a target with a parent and children in place when a thread is placed under it", () => {
+    const threads = [
+      thread("self"),
+      thread("root"),
+      thread("mid", { coordinator: "root" }),
+      thread("under", { coordinator: "mid" }),
+    ];
+    const displayParents = { [key("self")]: key("mid") };
+    const result = nestSidebarThreads(threads, displayParents);
+    expect(result.parentByKey.get(key("self"))).toBe(key("mid"));
+    expect(result.parentByKey.has(key("mid"))).toBe(false);
+    expect(result.parentKeys.has(key("mid"))).toBe(true);
   });
 
   it("caps the list at 15", () => {
@@ -245,5 +272,68 @@ describe("sidebarShowUnderCandidates", () => {
     expect(
       sidebarShowUnderCandidates({ threads, threadKey: key("self"), displayParents: {} }),
     ).toHaveLength(15);
+  });
+});
+
+describe("deriveSidebarRowRelations", () => {
+  const relations = (
+    threads: ReturnType<typeof thread>[],
+    displayParents: SidebarDisplayParents = {},
+  ) =>
+    deriveSidebarRowRelations({
+      threads,
+      displayParents,
+      displayParentByKey: nestSidebarThreads(threads, displayParents).parentByKey,
+    });
+
+  it("marks a real link and counts the coordinator's threads", () => {
+    const result = relations([thread("lead"), thread("a", { coordinator: "lead" }), thread("b")]);
+    expect(result.get(key("a"))).toEqual({
+      coordinated: true,
+      coordinatorTitle: "lead",
+      coordinatesCount: 0,
+      placedUnderTitle: null,
+    });
+    expect(result.get(key("lead"))).toMatchObject({ coordinated: false, coordinatesCount: 1 });
+    expect(result.has(key("b"))).toBe(false);
+  });
+
+  it("keeps a cross-project coordinator as a glyph without placement", () => {
+    const threads = [thread("lead", { project: "other" }), thread("a", { coordinator: "lead" })];
+    expect(nestSidebarThreads(threads, {}).parentByKey.size).toBe(0);
+    expect(relations(threads).get(key("a"))).toMatchObject({
+      coordinated: true,
+      coordinatorTitle: "lead",
+      placedUnderTitle: null,
+    });
+  });
+
+  it("names a coordinator the list lacks as unknown", () => {
+    expect(relations([thread("a", { coordinator: "gone" })]).get(key("a"))).toMatchObject({
+      coordinated: true,
+      coordinatorTitle: null,
+    });
+  });
+
+  it("describes a display-only placement without a link", () => {
+    const result = relations([thread("p"), thread("a")], { [key("a")]: key("p") });
+    expect(result.get(key("a"))).toEqual({
+      coordinated: false,
+      coordinatorTitle: null,
+      coordinatesCount: 0,
+      placedUnderTitle: "p",
+    });
+  });
+
+  it("does not call a choice a placement when it matches the real coordinator", () => {
+    const result = relations([thread("lead"), thread("a", { coordinator: "lead" })], {
+      [key("a")]: key("lead"),
+    });
+    expect(result.get(key("a"))).toMatchObject({ coordinated: true, placedUnderTitle: null });
+  });
+
+  it("ignores delegated nesting", () => {
+    const result = relations([thread("p"), thread("a", { delegatedFrom: "p" })]);
+    expect(result.size).toBe(0);
   });
 });

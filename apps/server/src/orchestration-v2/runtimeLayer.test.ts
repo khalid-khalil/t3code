@@ -3144,19 +3144,29 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         ]).pipe(Effect.flip);
         assert.instanceOf(refused, Orchestrator.OrchestratorDispatchError);
         assert.include(String(refused.cause), "coordination-a is under coordination-master");
-        assert.include(String(refused.cause), "another project");
         assert.isNull(yield* coordinatorOf("c"), "nothing in a refused change applies");
+        assert.isNull(yield* coordinatorOf("elsewhere"), "nothing in a refused change applies");
         assert.equal(yield* coordinatorOf("a"), t("master"));
 
-        // A coordinated thread cannot coordinate, and a coordinator cannot be coordinated.
-        assert.instanceOf(
-          yield* apply("coordination-two-levels", [["c", "a", null]]).pipe(Effect.flip),
-          Orchestrator.OrchestratorDispatchError,
+        // A link may cross projects: it grants nothing, so an overall coordinator can lead
+        // section coordinators that keep their own threads. A client's link is the user's.
+        yield* apply("coordination-overall", [["master", "elsewhere", null]]);
+        assert.equal(yield* coordinatorOf("master"), t("elsewhere"));
+        assert.equal(yield* coordinatorOf("a"), t("master"), "the section keeps its threads");
+        assert.deepEqual(
+          (yield* orchestrator.getThreadProjection(t("master"))).thread.coordination?.setBy,
+          { actor: "user" },
         );
-        assert.instanceOf(
-          yield* apply("coordination-master-under", [["master", "c", null]]).pipe(Effect.flip),
-          Orchestrator.OrchestratorDispatchError,
+        // A fourth level and a cycle are refused, whichever end they come from.
+        const fourth = yield* apply("coordination-fourth-level", [["c", "a", null]]).pipe(
+          Effect.flip,
         );
+        assert.include(String(fourth.cause), "4 levels");
+        const cycle = yield* apply("coordination-cycle", [["elsewhere", "a", null]]).pipe(
+          Effect.flip,
+        );
+        assert.include(String(cycle.cause), "one of the threads under it");
+        yield* apply("coordination-overall-undo", [["master", null, "elsewhere"]]);
 
         // Two clients that both saw c uncoordinated race: the locks let exactly one win.
         const raced = yield* Effect.all(
@@ -3574,31 +3584,127 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         "the replay changed nothing",
       );
 
-      // A retry sent while the original is in flight reads no receipt, then plans after the
-      // original committed. That plan refuses, but the retry still replays the original's result.
+      // A retry sent while the original is in flight reads no receipt first. Each interleaving runs
+      // the dispatches on separate fibers, gated so the race lands the same way every run, and
+      // bounded so a wrong lock path fails instead of hanging.
       const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const relink = { ...link, commandId: CommandId.make("replay-relink") };
       const listCoordinated = projections.listCoordinatedThreadIds;
-      const original = yield* Deferred.make<typeof applied>();
-      let raced = false;
+      const findThread = projections.findThread;
+      let planCalls = 0;
+      let planGate: (call: number) => Effect.Effect<void> = () => Effect.void;
+      let findGate: () => Effect.Effect<void> = () => Effect.void;
       const planSpy = vi
         .spyOn(projections, "listCoordinatedThreadIds")
         .mockImplementation((threadIds) => {
-          if (raced) return listCoordinated(threadIds);
-          raced = true;
-          return orchestrator.dispatch(relink).pipe(
-            Effect.orDie,
-            Effect.flatMap((result) => Deferred.succeed(original, result)),
-            Effect.andThen(listCoordinated(threadIds)),
-          );
+          planCalls += 1;
+          return planGate(planCalls).pipe(Effect.andThen(listCoordinated(threadIds)));
         });
-      const racedRetry = yield* orchestrator
-        .dispatch(relink)
-        .pipe(Effect.ensuring(Effect.sync(() => planSpy.mockRestore())));
-      const committed = yield* Deferred.await(original);
-      assert.isNotTrue(committed.replayed);
-      assert.isTrue(racedRetry.replayed);
-      assert.equal(racedRetry.sequence, committed.sequence);
+      const findSpy = vi.spyOn(projections, "findThread").mockImplementation((threadId) => {
+        const gate = findGate;
+        findGate = () => Effect.void;
+        return gate().pipe(Effect.andThen(findThread(threadId)));
+      });
+      const bounded = <A, E>(effect: Effect.Effect<A, E>) =>
+        effect.pipe(
+          Effect.timeoutOrElse({
+            duration: "5 seconds",
+            orElse: () => Effect.die("a raced dispatch hung"),
+          }),
+        );
+      const setChild = (
+        commandId: string,
+        coordinator: ThreadId | null,
+        expected: ThreadId | null,
+      ) =>
+        orchestrator.dispatch({
+          type: "thread.coordination.apply",
+          commandId: CommandId.make(commandId),
+          threadId: t("child"),
+          changes: [
+            {
+              threadId: t("child"),
+              coordinatorThreadId: coordinator,
+              expectedCoordinatorThreadId: expected,
+            },
+          ],
+        });
+      yield* Effect.gen(function* () {
+        // 1. The retry reads no receipt, then the original commits, then the retry plans against
+        // the new state. The plan refuses, the retry re-reads the receipt and replays, and it never
+        // takes a lock: it finishes while another command holds the child's lock.
+        const relinkAfter = { ...link, commandId: CommandId.make("replay-relink-after") };
+        const retryReadNoReceipt = yield* Deferred.make<void>();
+        const originalCommitted = yield* Deferred.make<void>();
+        findGate = () =>
+          Deferred.succeed(retryReadNoReceipt, undefined).pipe(
+            Effect.andThen(Deferred.await(originalCommitted)),
+          );
+        const retryFiber = yield* orchestrator
+          .dispatch(relinkAfter)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* bounded(Deferred.await(retryReadNoReceipt));
+        const committed = yield* bounded(orchestrator.dispatch(relinkAfter));
+        const holderLocked = yield* Deferred.make<void>();
+        const releaseHolder = yield* Deferred.make<void>();
+        planCalls = 0;
+        planGate = (call) =>
+          call === 2
+            ? Deferred.succeed(holderLocked, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseHolder)),
+              )
+            : Effect.void;
+        const holder = yield* setChild("replay-hold-lock", null, t("lead")).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* bounded(Deferred.await(holderLocked));
+        yield* Deferred.succeed(originalCommitted, undefined);
+        const retried = yield* bounded(Fiber.join(retryFiber));
+        assert.isNotTrue(committed.replayed);
+        assert.isTrue(retried.replayed);
+        assert.equal(retried.sequence, committed.sequence);
+        planGate = () => Effect.void;
+        yield* Deferred.succeed(releaseHolder, undefined);
+        yield* bounded(Fiber.join(holder));
+
+        // 2. The retry plans before the original commits: its plan passes, it waits on the locks,
+        // and under them it finds the original's receipt and replays without planning again.
+        yield* setChild("replay-unlink-2", null, null).pipe(Effect.ignore);
+        const relinkBefore = { ...link, commandId: CommandId.make("replay-relink-before") };
+        const originalLocked = yield* Deferred.make<void>();
+        const releaseOriginal = yield* Deferred.make<void>();
+        const retryPlanned = yield* Deferred.make<void>();
+        planCalls = 0;
+        planGate = (call) =>
+          call === 2
+            ? Deferred.succeed(originalLocked, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseOriginal)),
+              )
+            : call === 3
+              ? Deferred.succeed(retryPlanned, undefined)
+              : Effect.void;
+        const originalFiber = yield* orchestrator
+          .dispatch(relinkBefore)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* bounded(Deferred.await(originalLocked));
+        const secondFiber = yield* orchestrator
+          .dispatch(relinkBefore)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* bounded(Deferred.await(retryPlanned));
+        yield* Deferred.succeed(releaseOriginal, undefined);
+        const first = yield* bounded(Fiber.join(originalFiber));
+        const second = yield* bounded(Fiber.join(secondFiber));
+        assert.isNotTrue(first.replayed);
+        assert.isTrue(second.replayed);
+        assert.equal(second.sequence, first.sequence);
+        assert.equal(planCalls, 3, "the retry did not plan again under the locks");
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            planSpy.mockRestore();
+            findSpy.mockRestore();
+          }),
+        ),
+      );
     }),
   );
 

@@ -29,6 +29,8 @@ export type ThreadActionMenuId =
   | `sidebar-show-under:${string}`
   | "sidebar-top-level"
   | "sidebar-nesting-reset"
+  | "coordinate-under"
+  | "coordination-stop"
   | "hand-off"
   | "share-guest"
   | "move-workspace"
@@ -145,6 +147,8 @@ export interface ThreadActionMenuState {
   /** The thread's machine offers links, this client may move threads, and no move is under way. */
   readonly canContinueElsewhere?: boolean;
   readonly canMoveWorkspace?: boolean;
+  /** The real, server-stored coordination link; absent where the thread cannot be coordinated. */
+  readonly coordination?: { readonly coordinated: boolean };
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
@@ -169,6 +173,11 @@ export type SidebarThreadMenuState = Omit<
     readonly overridden: boolean;
     readonly showUnder?: ReadonlyArray<{ readonly key: string; readonly title: string }>;
   };
+  /**
+   * The real coordination link, stored on the server. Present when this thread can be coordinated;
+   * `coordinated` adds the way out.
+   */
+  readonly coordination?: { readonly coordinated: boolean };
 };
 
 /**
@@ -455,11 +464,13 @@ export function buildSidebarThreadMenuItems(
           },
         ]
       : []),
+  ];
+  const display: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.sidebarNesting?.showUnder?.length
       ? [
           {
             id: "sidebar-show-under" as const,
-            label: resolve(msg("Show under…")),
+            label: resolve(msg("Show under… (this device)")),
             children: state.sidebarNesting.showUnder.map((candidate) => ({
               id: `${SIDEBAR_SHOW_UNDER_PREFIX}${candidate.key}` as const,
               label: candidate.title,
@@ -474,6 +485,14 @@ export function buildSidebarThreadMenuItems(
       ? [{ id: "sidebar-nesting-reset" as const, label: resolve(msg("Reset placement")) }]
       : []),
   ];
+  const coordination: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = state.coordination
+    ? [
+        { id: "coordinate-under" as const, label: resolve(msg("Coordinate under…")) },
+        ...(state.coordination.coordinated
+          ? [{ id: "coordination-stop" as const, label: resolve(msg("Stop coordination")) }]
+          : []),
+      ]
+    : [];
   const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canContinueElsewhere
       ? [
@@ -513,7 +532,7 @@ export function buildSidebarThreadMenuItems(
           id: "organize",
           label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
         },
-        organize,
+        joinMenuGroups([organize, display, coordination]),
       ),
     ],
     [
@@ -663,6 +682,24 @@ export function buildThreadActionMenuItems(
             icon: "folder",
             disabled: state.isRunning,
           },
+        ]
+      : []),
+    ...(state.coordination
+      ? [
+          {
+            id: "coordinate-under" as const,
+            label: resolve(msg("Coordinate under…")),
+            icon: "link-2",
+          },
+          ...(state.coordination.coordinated
+            ? [
+                {
+                  id: "coordination-stop" as const,
+                  label: resolve(msg("Stop coordination")),
+                  icon: "unlink-2",
+                },
+              ]
+            : []),
         ]
       : []),
     ...(state.canContinueElsewhere

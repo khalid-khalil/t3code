@@ -1848,16 +1848,33 @@ const decodeContextTransferPayload = Schema.decodeUnknownEffect(
 const isProjectionStoreThreadNotFoundError = Schema.is(ProjectionStoreThreadNotFoundError);
 const isProjectionStoreReadError = Schema.is(ProjectionStoreReadError);
 
-function recordedCoordination(row: {
+interface RecordedCoordinationRow {
   readonly coordinator_thread_id: string | null;
   readonly set_at: string | null;
-}): OrchestrationV2ThreadCoordination | null {
-  return row.coordinator_thread_id === null || row.set_at === null
-    ? null
-    : {
-        coordinatorThreadId: ThreadId.make(row.coordinator_thread_id),
-        setAt: DateTime.makeUnsafe(row.set_at),
-      };
+  readonly set_by_actor: string | null;
+  readonly set_by_thread_id: string | null;
+}
+
+function recordedCoordination(
+  row: RecordedCoordinationRow,
+): OrchestrationV2ThreadCoordination | null {
+  if (row.coordinator_thread_id === null || row.set_at === null) return null;
+  const setBy =
+    row.set_by_actor === "agent"
+      ? {
+          actor: "agent" as const,
+          ...(row.set_by_thread_id === null
+            ? {}
+            : { threadId: ThreadId.make(row.set_by_thread_id) }),
+        }
+      : row.set_by_actor === "user"
+        ? { actor: "user" as const }
+        : undefined;
+  return {
+    coordinatorThreadId: ThreadId.make(row.coordinator_thread_id),
+    setAt: DateTime.makeUnsafe(row.set_at),
+    ...(setBy === undefined ? {} : { setBy }),
+  };
 }
 
 function parseEncodedPayload(json: string): Record<string, unknown> {
@@ -2978,6 +2995,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       ReadonlyArray<Statement.Statement<unknown>>,
       Map<ThreadId, OrchestrationV2ThreadCoordination | null>
     >();
+    // Migrations before 148 write threads before the table exists; once it exists it stays.
+    let coordinationTableKnown = false;
+    const coordinationTableExists = Effect.suspend(() =>
+      coordinationTableKnown
+        ? Effect.succeed(true)
+        : sql<{ readonly present: number }>`
+            SELECT 1 AS present FROM sqlite_master
+            WHERE type = 'table' AND name = 'orchestration_v2_thread_coordination'
+          `.pipe(Effect.map((rows) => (coordinationTableKnown = rows.length > 0))),
+    );
     const withRecordedCoordination = Effect.fnUntraced(function* (
       threadId: ThreadId,
       payload: OrchestrationV2AppThread,
@@ -2992,29 +3019,36 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         const coordination = payload.coordination ?? null;
         commit.set(threadId, coordination);
         writes.push(sql`
-          INSERT INTO orchestration_v2_thread_coordination (thread_id, coordinator_thread_id, set_at)
+          INSERT INTO orchestration_v2_thread_coordination (
+            thread_id, coordinator_thread_id, set_at, set_by_actor, set_by_thread_id
+          )
           VALUES (
             ${threadId},
             ${coordination?.coordinatorThreadId ?? null},
-            ${coordination === null ? null : DateTime.formatIso(coordination.setAt)}
+            ${coordination === null ? null : DateTime.formatIso(coordination.setAt)},
+            ${coordination?.setBy?.actor ?? null},
+            ${coordination?.setBy?.threadId ?? null}
           )
           ON CONFLICT (thread_id) DO UPDATE SET
             coordinator_thread_id = excluded.coordinator_thread_id,
-            set_at = excluded.set_at
+            set_at = excluded.set_at,
+            set_by_actor = excluded.set_by_actor,
+            set_by_thread_id = excluded.set_by_thread_id
           WHERE coordinator_thread_id IS NOT excluded.coordinator_thread_id
             OR set_at IS NOT excluded.set_at
+            OR set_by_actor IS NOT excluded.set_by_actor
+            OR set_by_thread_id IS NOT excluded.set_by_thread_id
         `);
         return payload;
       }
       let kept: OrchestrationV2ThreadCoordination | null;
       if (commit.has(threadId)) {
         kept = commit.get(threadId) ?? null;
+      } else if (!(yield* coordinationTableExists)) {
+        kept = null;
       } else {
-        const rows = yield* sql<{
-          readonly coordinator_thread_id: string | null;
-          readonly set_at: string | null;
-        }>`
-          SELECT coordinator_thread_id, set_at
+        const rows = yield* sql<RecordedCoordinationRow>`
+          SELECT coordinator_thread_id, set_at, set_by_actor, set_by_thread_id
           FROM orchestration_v2_thread_coordination
           WHERE thread_id = ${threadId}
         `;
@@ -3045,7 +3079,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           payload_json,
           '$.coordination',
           json((
-            SELECT json_object('coordinatorThreadId', coordinator_thread_id, 'setAt', set_at)
+            SELECT json_patch(
+              json_object('coordinatorThreadId', coordinator_thread_id, 'setAt', set_at),
+              CASE
+                WHEN set_by_actor = 'agent' AND set_by_thread_id IS NOT NULL THEN
+                  json_object('setBy', json_object('actor', 'agent', 'threadId', set_by_thread_id))
+                WHEN set_by_actor IS NOT NULL THEN
+                  json_object('setBy', json_object('actor', set_by_actor))
+                ELSE '{}'
+              END
+            )
             FROM orchestration_v2_thread_coordination AS coordination
             WHERE coordination.thread_id = orchestration_v2_projection_threads.thread_id
           ))
@@ -13077,12 +13120,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       function* (threadIds: ReadonlyArray<ThreadId>) {
         const recorded = new Map<ThreadId, OrchestrationV2ThreadCoordination | null>();
         if (threadIds.length === 0) return recorded;
-        const rows = yield* sql<{
-          readonly thread_id: string;
-          readonly coordinator_thread_id: string | null;
-          readonly set_at: string | null;
-        }>`
-          SELECT thread_id, coordinator_thread_id, set_at
+        const rows = yield* sql<RecordedCoordinationRow & { readonly thread_id: string }>`
+          SELECT thread_id, coordinator_thread_id, set_at, set_by_actor, set_by_thread_id
           FROM orchestration_v2_thread_coordination
           WHERE thread_id IN ${sql.in(threadIds)}
         `;

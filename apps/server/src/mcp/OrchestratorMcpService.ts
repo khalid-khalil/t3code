@@ -72,6 +72,7 @@ import {
   resolveProjectProviderInstanceEnabled,
   liveQuestionRequestIds,
   SECRET_REQUEST_UNSAVED_NOTE,
+  isListedThreadLineage,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -1108,6 +1109,25 @@ const LIVE_LISTED_THREAD_STATUSES: ReadonlySet<OrchestratorMcpThreadListItem["st
   "waiting",
 ]);
 
+/** The durable record wins over a row a build that predates coordination rewrote. */
+function withRecordedCoordination<
+  T extends Pick<OrchestrationV2ThreadShell, "id" | "coordination">,
+>(shell: T, recorded: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell["coordination"]>): T {
+  return recorded.has(shell.id)
+    ? { ...shell, coordination: recorded.get(shell.id) ?? null }
+    : shell;
+}
+
+/** A subagent or side chat can carry an old link, but is never coordinated. */
+function coordinatorOf(shell: Pick<OrchestrationV2ThreadShell, "coordination" | "lineage">): {
+  readonly coordinatorThreadId?: ThreadId;
+} {
+  const coordinatorThreadId = shell.coordination?.coordinatorThreadId;
+  return coordinatorThreadId == null || !isListedThreadLineage(shell.lineage)
+    ? {}
+    : { coordinatorThreadId };
+}
+
 function listItemFromShell(
   scope: McpInvocationScope,
   shell: OrchestrationV2ThreadShell,
@@ -1138,6 +1158,7 @@ function listItemFromShell(
     relationshipToParent: shell.lineage.relationshipToParent,
     ...orchestratorMcpThreadReadOnly(shell),
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
+    ...coordinatorOf(shell),
     itemCount: shell.visibleItemCount,
     createdAt: DateTime.formatIso(shell.createdAt),
     updatedAt: DateTime.formatIso(shell.updatedAt),
@@ -1225,6 +1246,7 @@ function threadDetail(
     ...(projection.thread.delegatedFrom == null
       ? {}
       : { delegatedFrom: projection.thread.delegatedFrom }),
+    ...coordinatorOf(shell),
     runCount,
     itemCount,
     pendingRequestCount: projection.runtimeRequests.filter(
@@ -3945,9 +3967,23 @@ const make = Effect.gen(function* () {
             [...statuses].every((status) => LIVE_LISTED_THREAD_STATUSES.has(status)),
         })
         .pipe(Effect.mapError(listFailure));
+      const coordinated =
+        input.coordinatedBy === undefined
+          ? null
+          : new Set(
+              yield* threadManagement
+                .getCoordinatedThreadIds(input.coordinatedBy)
+                .pipe(Effect.mapError(listFailure)),
+            );
       const nowMs = yield* Clock.currentTimeMillis;
       const titleContains = input.titleContains?.normalize("NFC").toLocaleLowerCase();
       const candidates = projectThreads
+        // A subagent or side chat can keep an old record, but is never coordinated.
+        .filter(
+          (thread) =>
+            coordinated === null ||
+            (coordinated.has(thread.id) && isListedThreadLineage(thread.lineage)),
+        )
         .filter(
           (thread) =>
             input.settled === undefined || threadSettlement(thread).settled === input.settled,
@@ -3994,10 +4030,15 @@ const make = Effect.gen(function* () {
         page = filtered.slice(cursor, cursor + limit);
       }
       const nextCursor = cursor + limit < total ? cursor + limit : null;
+      const recordedOnPage = yield* threadManagement
+        .getRecordedCoordinations(page.map((shell) => shell.id))
+        .pipe(Effect.mapError(listFailure));
       return {
         projectId,
         currentThreadId: parent?.thread.id ?? null,
-        threads: page.map((shell) => listItemFromShell(scope, shell, nowMs)),
+        threads: page.map((shell) =>
+          listItemFromShell(scope, withRecordedCoordination(shell, recordedOnPage), nowMs),
+        ),
         nextCursor,
         total,
       } satisfies OrchestratorMcpThreadListResult;
@@ -4049,12 +4090,16 @@ const make = Effect.gen(function* () {
         input.afterPosition === undefined &&
         input.itemId === undefined &&
         (input.beforePosition === undefined || input.beforePosition >= timeline.totalItems);
+      // Reading still works if the record is unreadable; the row's coordination is the fallback.
+      const recorded = yield* threadManagement
+        .getRecordedCoordinations([shell.id])
+        .pipe(Effect.orElseSucceed(() => new Map()));
       const thread = threadDetail(
         scope,
         target,
         runCount,
         timeline.totalItems,
-        shell,
+        withRecordedCoordination(shell, recorded),
         yield* Clock.currentTimeMillis,
         firstPage,
       );
