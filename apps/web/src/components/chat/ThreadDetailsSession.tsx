@@ -1,5 +1,4 @@
 import type {
-  ThreadId,
   EnvironmentId,
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderTurn,
@@ -16,17 +15,13 @@ import {
   type SessionContinuity,
 } from "@t3tools/client-runtime/state/session-insights";
 import { part, plural, useGT } from "gt-react";
-import { useEffect } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { useEnvironmentQuery } from "../../state/query";
-import { orchestrationEnvironment } from "../../state/orchestration";
 import { serverEnvironment } from "../../state/server";
 import { providerClients } from "../settings/providerDriverMeta";
-import { ThreadDetailsContextBreakdown } from "./ThreadDetailsContextBreakdown";
-import { contextBreakdownFromReport } from "./ThreadDetailsContextBreakdown.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { UsageRow } from "./ThreadDetailsUsage";
 
@@ -124,7 +119,6 @@ function priceGroups(
 
 export function ThreadDetailsSession({
   environmentId,
-  threadId,
   providers,
   activeProviderThread,
   providerThreads,
@@ -135,27 +129,8 @@ export function ThreadDetailsSession({
   backgroundTasks,
 }: ThreadDetailsSessionInput & {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
 }) {
   const gt = useGT();
-  // Only Claude estimates its context; any other provider shows "Not reported" without asking.
-  const breakdownQuery = useEnvironmentQuery(
-    activeProviderThread?.driver === "claudeAgent"
-      ? orchestrationEnvironment.contextBreakdown({ environmentId, input: { threadId } })
-      : null,
-  );
-  const breakdownReport = breakdownQuery.data;
-  const latestUsageAt = liveUsage?.updatedAt ?? null;
-  const { dataUpdatedAt: breakdownAt, isPending: breakdownPending } = breakdownQuery;
-  const refreshBreakdown = breakdownQuery.refresh;
-  const hasBreakdown = breakdownReport !== null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the estimate lives in Claude's process; ask again when newer usage arrives (at most every 15s once one is shown)
-  useEffect(() => {
-    if (latestUsageAt === null || breakdownPending) return;
-    const newerBy = Date.parse(latestUsageAt) - breakdownAt;
-    if (newerBy <= 0 || (hasBreakdown && newerBy < 15_000)) return;
-    refreshBreakdown();
-  }, [latestUsageAt, breakdownAt, breakdownPending, hasBreakdown, refreshBreakdown]);
   const locale = useFormattingLocale();
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00Z`);
@@ -412,11 +387,6 @@ export function ThreadDetailsSession({
             />
           );
         })}
-        <ThreadDetailsContextBreakdown
-          driver={activeProviderThread?.driver ?? null}
-          breakdown={breakdownReport ? contextBreakdownFromReport(breakdownReport) : null}
-          latestUsageAt={liveUsage?.updatedAt ?? null}
-        />
         <UsageRow
           label={gt({
             context: "thread details row label: background tasks still running",

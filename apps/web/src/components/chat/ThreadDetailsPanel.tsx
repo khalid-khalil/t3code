@@ -25,13 +25,10 @@ import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
-import {
-  ThreadDetailsContext,
-  ThreadDetailsUsage,
-  type ThreadDetailsUsageInput,
-} from "./ThreadDetailsUsage";
+import { ThreadDetailsUsage, type ThreadDetailsUsageInput } from "./ThreadDetailsUsage";
 import { ThreadDetailsCoordination } from "./ThreadDetailsCoordination";
 import { ThreadDetailsOutputs, type ThreadDetailsOutputsInput } from "./ThreadDetailsOutputs";
+import { ThreadDetailsContextWithBreakdown } from "./ThreadDetailsContextBreakdown";
 import { ThreadDetailsSession, type ThreadDetailsSessionInput } from "./ThreadDetailsSession";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
@@ -345,7 +342,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           context:
             visible.context && props.usage.contextWindow ? (
-              <ThreadDetailsContext usage={props.usage.contextWindow} />
+              <ThreadDetailsContextWithBreakdown
+                usage={props.usage.contextWindow}
+                source={{
+                  environmentId: props.environmentId,
+                  threadId: props.threadId,
+                  driver: props.session?.activeProviderThread?.driver ?? null,
+                  latestUsageAt: props.session?.liveUsage?.updatedAt ?? null,
+                }}
+              />
             ) : null,
           outputs:
             visible.outputs && props.outputs ? (
@@ -353,11 +358,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             ) : null,
           session:
             visible.session && props.session ? (
-              <ThreadDetailsSession
-                {...props.session}
-                environmentId={props.environmentId}
-                threadId={props.threadId}
-              />
+              <ThreadDetailsSession {...props.session} environmentId={props.environmentId} />
             ) : null,
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />

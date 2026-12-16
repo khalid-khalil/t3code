@@ -1,16 +1,89 @@
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import type { EnvironmentId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
+import * as Schema from "effect/Schema";
+import { useEffect } from "react";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { useEnvironmentQuery } from "../../state/query";
 import { providerClients } from "../settings/providerDriverMeta";
 import {
+  contextBreakdownFromReport,
   contextBreakdownSegments,
   isContextBreakdownStale,
   type ContextBreakdown,
 } from "./ThreadDetailsContextBreakdown.logic";
-import { UsageRow } from "./ThreadDetailsUsage";
+import { ThreadDetailsContext, UsageRow } from "./ThreadDetailsUsage";
+
+/** Claude's estimate of what fills the context, fetched only while shown. */
+function useContextBreakdown(source: ContextBreakdownSource | null, enabled: boolean) {
+  const query = useEnvironmentQuery(
+    enabled && source !== null
+      ? orchestrationEnvironment.contextBreakdown({
+          environmentId: source.environmentId,
+          input: { threadId: source.threadId },
+        })
+      : null,
+  );
+  const report = query.data;
+  const latestUsageAt = source?.latestUsageAt ?? null;
+  const { dataUpdatedAt, isPending, refresh } = query;
+  const shown = report !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the estimate lives in Claude's process; ask again when newer usage arrives (at most every 15s once one is shown)
+  useEffect(() => {
+    if (!enabled || latestUsageAt === null || isPending) return;
+    const newerBy = Date.parse(latestUsageAt) - dataUpdatedAt;
+    if (newerBy <= 0 || (shown && newerBy < 15_000)) return;
+    refresh();
+  }, [enabled, latestUsageAt, dataUpdatedAt, isPending, shown, refresh]);
+  return report ? contextBreakdownFromReport(report) : null;
+}
+
+export interface ContextBreakdownSource {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly driver: ProviderDriverKind | null;
+  readonly latestUsageAt: string | null;
+}
+
+/** The context row; with Claude, clicking it shows or hides what fills the context. */
+export function ThreadDetailsContextWithBreakdown({
+  usage,
+  source,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly source: ContextBreakdownSource | null;
+}) {
+  const [open, setOpen] = useLocalStorage(
+    "t3code:thread-details:context-breakdown-open",
+    false,
+    Schema.Boolean,
+  );
+  const canBreakDown = source?.driver === "claudeAgent";
+  const breakdown = useContextBreakdown(source, canBreakDown && open);
+  if (!canBreakDown || source === null) return <ThreadDetailsContext usage={usage} />;
+  return (
+    <ThreadDetailsContext
+      usage={usage}
+      breakdown={{
+        open,
+        onToggle: () => setOpen(!open),
+        content: (
+          <ThreadDetailsContextBreakdown
+            driver={source.driver}
+            breakdown={breakdown}
+            latestUsageAt={source.latestUsageAt}
+          />
+        ),
+      }}
+    />
+  );
+}
 
 export function ThreadDetailsContextBreakdown({
   driver,

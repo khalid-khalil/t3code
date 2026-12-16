@@ -337,7 +337,18 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  breakdown,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  /** Lets the row show or hide what fills the context, rendered below it. */
+  readonly breakdown?: {
+    readonly open: boolean;
+    readonly onToggle: () => void;
+    readonly content: ReactNode;
+  };
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -373,6 +384,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
               : usedTokens
           }
           ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
+          {...(breakdown ? { expanded: breakdown.open, onToggle: breakdown.onToggle } : {})}
           tooltip={
             <>
               <span className="text-foreground">
@@ -402,9 +414,17 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
                   {formatContextWindowCompactionMessage(threshold, m, locale)}
                 </span>
               ) : null}
+              {breakdown ? (
+                <span className="text-muted-foreground">
+                  {breakdown.open
+                    ? gt`Click to hide what fills it`
+                    : gt`Click to see what fills it`}
+                </span>
+              ) : null}
             </>
           }
         />
+        {breakdown?.open ? breakdown.content : null}
       </div>
     </ThreadDetailsSection>
   );
@@ -591,6 +611,8 @@ export function UsageRow({
   tooltip,
   muted = false,
   opensUsage = false,
+  expanded,
+  onToggle,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -605,6 +627,9 @@ export function UsageRow({
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
+  /** Makes the row a button that shows or hides more below it. */
+  readonly expanded?: boolean;
+  readonly onToggle?: () => void;
 }) {
   const gt = useGT();
   // A description is only read on focus, so NVDA browse mode would skip these details.
@@ -612,7 +637,7 @@ export function UsageRow({
     "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
       "col-span-3 grid min-h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage
+      opensUsage || onToggle
         ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
         : "cursor-default",
     ),
@@ -623,6 +648,8 @@ export function UsageRow({
         render={
           opensUsage ? (
             <Link to="/usage" onClick={openUsageLimits} {...rowProps} />
+          ) : onToggle ? (
+            <button type="button" aria-expanded={expanded} onClick={onToggle} {...rowProps} />
           ) : (
             <div tabIndex={0} {...rowProps} />
           )
