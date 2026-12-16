@@ -96,14 +96,3 @@ export function contextBreakdownFromReport(
     })),
   };
 }
-
-/** A breakdown captured before the latest reported usage describes an earlier context. */
-export function isContextBreakdownStale(
-  breakdown: Pick<ContextBreakdown, "capturedAt">,
-  latestUsageAt: string | null,
-): boolean {
-  if (latestUsageAt === null) return false;
-  const captured = Date.parse(breakdown.capturedAt);
-  const latest = Date.parse(latestUsageAt);
-  return Number.isFinite(captured) && Number.isFinite(latest) && captured < latest;
-}

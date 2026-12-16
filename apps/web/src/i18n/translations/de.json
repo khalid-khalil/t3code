@@ -1,4 +1,5 @@
 {
+  "3820772bea153f60": "Schätzung aktualisieren",
   "483a248f7a25377a": "Claude schätzt das, wenn es antwortet. Sende eine Nachricht in diesem Thread, um es zu sehen.",
   "00840bed68eb50f6": "Nach der nächsten Antwort",
   "43f9411792813fb9": "Klicken, um die Aufschlüsselung auszublenden",
@@ -10697,7 +10698,6 @@
   "6db1a671fe0d556c": "Rechnerauslastung",
   "a249c54a2e2de3b4": "CPU",
   "15166c1be00d83be": "Nicht verfügbar",
-  "514fb0e3d09c5d69": ["Veraltete Schätzung von ", ["time"]],
   "2c99eb7d7627c440": ["Von Claude Code geschätzt um ", ["time"]],
   "ab7bc0bfae8b165f": "Kontextaufschlüsselung von Claude Code geschätzt",
   "9086c514bf648d6b": [

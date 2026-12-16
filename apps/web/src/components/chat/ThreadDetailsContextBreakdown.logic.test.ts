@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   contextBreakdownFromReport,
   contextBreakdownSegments,
-  isContextBreakdownStale,
 } from "./ThreadDetailsContextBreakdown.logic";
 
 describe("contextBreakdownSegments", () => {
@@ -27,15 +26,6 @@ describe("contextBreakdownSegments", () => {
       ["something_new", "bg-indigo-500", 1],
       ["free_space", "bg-muted", 69],
     ]);
-  });
-});
-
-describe("isContextBreakdownStale", () => {
-  it("marks a breakdown older than the latest usage report", () => {
-    const breakdown = { capturedAt: "2026-12-14T12:00:00.000Z" };
-    expect(isContextBreakdownStale(breakdown, "2026-12-14T12:05:00.000Z")).toBe(true);
-    expect(isContextBreakdownStale(breakdown, "2026-12-14T12:00:00.000Z")).toBe(false);
-    expect(isContextBreakdownStale(breakdown, null)).toBe(false);
   });
 });
 

@@ -1,4 +1,5 @@
 {
+  "3820772bea153f60": "Actualiser l’estimation",
   "483a248f7a25377a": "Claude l’estime quand il répond. Envoyez un message dans ce fil pour le voir.",
   "00840bed68eb50f6": "Après la prochaine réponse",
   "43f9411792813fb9": "Cliquez pour masquer ce qui le remplit",
@@ -10667,7 +10668,6 @@
   "6db1a671fe0d556c": "Charge de la machine",
   "a249c54a2e2de3b4": "Processeur",
   "15166c1be00d83be": "Indisponible",
-  "514fb0e3d09c5d69": ["Estimation obsolète de ", ["time"]],
   "2c99eb7d7627c440": ["Estimé par Claude Code à ", ["time"]],
   "ab7bc0bfae8b165f": "Répartition du contexte estimée par Claude Code",
   "9086c514bf648d6b": [

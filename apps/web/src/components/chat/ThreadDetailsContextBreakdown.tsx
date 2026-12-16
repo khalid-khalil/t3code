@@ -1,5 +1,6 @@
 import type { EnvironmentId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
+import { RefreshCwIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
@@ -9,13 +10,13 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { providerClients } from "../settings/providerDriverMeta";
 import {
   contextBreakdownFromReport,
   contextBreakdownSegments,
-  isContextBreakdownStale,
   type ContextBreakdown,
 } from "./ThreadDetailsContextBreakdown.logic";
 import { ThreadDetailsContext, UsageRow } from "./ThreadDetailsUsage";
@@ -41,7 +42,11 @@ function useContextBreakdown(source: ContextBreakdownSource | null, enabled: boo
     if (newerBy <= 0 || (shown && newerBy < 15_000)) return;
     refresh();
   }, [enabled, latestUsageAt, dataUpdatedAt, isPending, shown, refresh]);
-  return report ? contextBreakdownFromReport(report) : null;
+  return {
+    breakdown: report ? contextBreakdownFromReport(report) : null,
+    refresh,
+    refreshing: isPending,
+  };
 }
 
 export interface ContextBreakdownSource {
@@ -65,7 +70,7 @@ export function ThreadDetailsContextWithBreakdown({
     Schema.Boolean,
   );
   const canBreakDown = source?.driver === "claudeAgent";
-  const breakdown = useContextBreakdown(source, canBreakDown && open);
+  const { breakdown, refresh, refreshing } = useContextBreakdown(source, canBreakDown && open);
   if (!canBreakDown || source === null) return <ThreadDetailsContext usage={usage} />;
   return (
     <ThreadDetailsContext
@@ -77,7 +82,8 @@ export function ThreadDetailsContextWithBreakdown({
           <ThreadDetailsContextBreakdown
             driver={source.driver}
             breakdown={breakdown}
-            latestUsageAt={source.latestUsageAt}
+            onRefresh={refresh}
+            refreshing={refreshing}
           />
         ),
       }}
@@ -88,12 +94,14 @@ export function ThreadDetailsContextWithBreakdown({
 function ThreadDetailsContextBreakdown({
   driver,
   breakdown,
-  latestUsageAt = null,
+  onRefresh,
+  refreshing,
 }: {
   readonly driver: ProviderDriverKind | null;
   /** Null until a provider-reported breakdown can be read; see ContextBreakdown. */
   readonly breakdown: ContextBreakdown | null;
-  readonly latestUsageAt?: string | null;
+  readonly onRefresh: () => void;
+  readonly refreshing: boolean;
 }) {
   const gt = useGT();
   const locale = useFormattingLocale();
@@ -122,7 +130,6 @@ function ThreadDetailsContextBreakdown({
   }
 
   const segments = contextBreakdownSegments(breakdown);
-  const stale = isContextBreakdownStale(breakdown, latestUsageAt);
   const capturedAt = new Date(breakdown.capturedAt).toLocaleTimeString(locale, {
     hour: "numeric",
     minute: "2-digit",
@@ -130,12 +137,22 @@ function ThreadDetailsContextBreakdown({
   const percent = (value: number) => `${value < 1 && value > 0 ? "<1" : Math.round(value)}%`;
   return (
     <div className="col-span-3 grid gap-1.5 px-2.5 py-1">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-muted-foreground">{label}</span>
-        <span className="text-end text-muted-foreground tabular-nums">
-          {stale
-            ? gt`Outdated estimate from ${{ time: capturedAt }}`
-            : gt`Estimated by Claude Code at ${{ time: capturedAt }}`}
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="text-end text-muted-foreground tabular-nums">
+            {gt`Estimated by Claude Code at ${{ time: capturedAt }}`}
+          </span>
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt`Refresh the estimate`}
+            title={gt`Refresh the estimate`}
+            disabled={refreshing}
+            onClick={onRefresh}
+          >
+            <RefreshCwIcon />
+          </Button>
         </span>
       </div>
       <div

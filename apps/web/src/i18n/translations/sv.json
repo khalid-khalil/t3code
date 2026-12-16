@@ -1,4 +1,5 @@
 {
+  "3820772bea153f60": "Uppdatera uppskattningen",
   "483a248f7a25377a": "Claude uppskattar detta när den svarar. Skicka ett meddelande i tråden för att se det.",
   "00840bed68eb50f6": "Efter nästa svar",
   "43f9411792813fb9": "Klicka för att dölja vad som fyller det",
@@ -10555,7 +10556,6 @@
   "6db1a671fe0d556c": "Datorns belastning",
   "a249c54a2e2de3b4": "Processor",
   "15166c1be00d83be": "Inte tillgänglig",
-  "514fb0e3d09c5d69": ["Inaktuell uppskattning från ", ["time"]],
   "2c99eb7d7627c440": ["Uppskattat av Claude Code kl. ", ["time"]],
   "ab7bc0bfae8b165f": "Kontextfördelning uppskattad av Claude Code",
   "9086c514bf648d6b": [
