@@ -7,6 +7,7 @@ import type {
   ProjectId,
   ServerSettings as ServerSettingsValue,
   ThreadGroup,
+  OrchestrationV2ThreadCoordination,
 } from "@t3tools/contracts";
 import {
   latestExecutedRun,
@@ -63,6 +64,9 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2ThreadShell,
+  COORDINATED_THREADS_LIMIT,
+  isListedThreadLineage,
+  THREAD_COORDINATION_MAX_DEPTH,
   type OrchestrationV2ThreadShellSnapshot,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2Subagent,
@@ -98,6 +102,11 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
+import {
+  describeThreadCoordinationProblem,
+  planThreadCoordination,
+  threadCoordinationThreadIds,
+} from "@t3tools/shared/threadCoordination";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
@@ -445,11 +454,15 @@ export class OrchestratorCommandIdConflictError extends Schema.TaggedError<Orche
   {
     commandId: CommandId,
     commandType: Schema.String,
+    receiptCommandType: Schema.optional(Schema.String),
     receiptThreadId: ThreadId,
     commandThreadId: ThreadId,
   },
 ) {
   override get message(): string {
+    if (this.receiptCommandType !== undefined && this.receiptCommandType !== this.commandType) {
+      return `Command ${this.commandId} was already handled as ${this.receiptCommandType} and cannot be replayed as ${this.commandType}.`;
+    }
     return `Command ${this.commandId} was already handled for thread ${this.receiptThreadId} and cannot be replayed for ${this.commandThreadId}.`;
   }
 }
@@ -655,6 +668,25 @@ export interface OrchestratorV2Shape {
   readonly getThreadTitles: (
     threadIds: ReadonlyArray<ThreadId>,
   ) => Effect.Effect<Record<ThreadId, string>, OrchestratorV2Error>;
+  /** Each thread's durable coordination record, where one exists; it wins over the thread row. */
+  readonly getRecordedCoordinations: (
+    threadIds: ReadonlyArray<ThreadId>,
+  ) => Effect.Effect<
+    ReadonlyMap<ThreadId, OrchestrationV2ThreadCoordination | null>,
+    OrchestratorV2Error
+  >;
+  /** Ids of every thread the durable record places under a coordinator, uncapped. */
+  readonly getCoordinatedThreadIds: (
+    coordinatorThreadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<ThreadId>, OrchestratorV2Error>;
+  /** Every live thread under a coordinator, settled and archived ones included. */
+  readonly getCoordinatedThreads: (coordinatorThreadId: ThreadId) => Effect.Effect<
+    {
+      readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
+      readonly truncated: boolean;
+    },
+    OrchestratorV2Error
+  >;
   readonly getThreadEventSequence: (
     threadId: ThreadId,
   ) => Effect.Effect<number, OrchestratorV2Error>;
@@ -828,6 +860,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "link_request.record":
     case "feedback_request.record":
     case "handoff_request.record":
+    case "thread.coordination.apply":
       return command.threadId;
     case "thread.fork":
     case "thread.merge_back":
@@ -2197,6 +2230,74 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     projectionStore
       .findThread(threadId)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
+
+  /** Reads what a coordination change touches and plans it; refuses with every problem listed. */
+  const planCoordinationCommand = Effect.fn("Orchestrator.planCoordinationCommand")(function* (
+    command: Extract<DispatchCommand, { readonly type: "thread.coordination.apply" }>,
+  ) {
+    const threadIds = threadCoordinationThreadIds(command.changes);
+    const threads = new Map<ThreadId, NonNullable<Effect.Success<ReturnType<typeof findThread>>>>();
+    const recorded = new Map<ThreadId, OrchestrationV2ThreadCoordination | null>();
+    const load = Effect.fnUntraced(function* (ids: ReadonlyArray<ThreadId>) {
+      const missing = ids.filter((threadId) => !threads.has(threadId) && !recorded.has(threadId));
+      if (missing.length === 0) return;
+      for (const thread of yield* Effect.forEach(missing, (threadId) => findThread(threadId))) {
+        if (thread !== null) threads.set(thread.id, thread);
+      }
+      const records = yield* projectionStore
+        .getRecordedCoordinations(missing)
+        .pipe(mapDispatchError(command));
+      for (const [threadId, coordination] of records) recorded.set(threadId, coordination);
+    });
+    yield* load(threadIds);
+    // Every coordinator above the named threads, so a cycle or a too-deep tree shows.
+    let frontier: ReadonlyArray<ThreadId> = threadIds;
+    for (let level = 0; level < THREAD_COORDINATION_MAX_DEPTH && frontier.length > 0; level++) {
+      const above = frontier.flatMap((threadId) => {
+        const coordinator =
+          (recorded.has(threadId) ? recorded.get(threadId) : threads.get(threadId)?.coordination)
+            ?.coordinatorThreadId ?? null;
+        return coordinator === null ? [] : [coordinator];
+      });
+      frontier = above.filter((threadId) => !threads.has(threadId) && !recorded.has(threadId));
+      yield* load(frontier);
+    }
+    // Two levels of threads below the changed threads measure the levels a move carries along.
+    const childrenOf = new Map(
+      yield* projectionStore.listCoordinatedThreadIds(threadIds).pipe(mapDispatchError(command)),
+    );
+    const childIds = [...new Set([...childrenOf.values()].flat())].filter(
+      (threadId) => !childrenOf.has(threadId),
+    );
+    if (childIds.length > 0) {
+      const below = yield* projectionStore
+        .listCoordinatedThreadIds(childIds)
+        .pipe(mapDispatchError(command));
+      for (const [threadId, children] of below) childrenOf.set(threadId, children);
+    }
+    const now = yield* DateTime.now;
+    const plan = planThreadCoordination({
+      changes: command.changes,
+      anchorThreadId: command.threadId,
+      threads,
+      childrenOf,
+      recorded,
+      now,
+      // A command without an author is the user's; only the server's agent paths set one.
+      setBy: command.setBy ?? { actor: "user" },
+    });
+    if (!plan.ok) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: [
+          "Coordination change refused; no thread was changed.",
+          ...plan.problems.map(describeThreadCoordinationProblem),
+        ].join("\n"),
+      });
+    }
+    return { updates: plan.updates, threads, now };
+  });
 
   /** Side chats live inside their parent, so deleting or archiving the parent takes them too. */
   const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
@@ -18216,6 +18317,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
         };
       }
+      case "thread.coordination.apply": {
+        // The dispatch wrapper holds every named thread's lock, so this plan commits as read.
+        const plan = yield* planCoordinationCommand(command);
+        for (const update of plan.updates) {
+          const thread = plan.threads.get(update.threadId);
+          if (thread === undefined) continue;
+          // Like a group, coordination is organization: older servers and clients decode this event,
+          // and keeping updatedAt leaves the thread's place in activity order alone.
+          yield* emit(
+            events,
+            command,
+          )({
+            type: "thread.tags-updated",
+            threadId: thread.id,
+            providerInstanceId: thread.providerInstanceId,
+            occurredAt: plan.now,
+            payload: { ...thread, coordination: update.coordination },
+          });
+        }
+        break;
+      }
       case "thread.archive":
       case "thread.unarchive": {
         const parentArchivedAt = (yield* findThread(command.threadId))?.archivedAt ?? null;
@@ -18762,6 +18884,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "queued-run.reorder" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
           command.type === "thread.group.set" ||
+          // Reapplying a coordination change that already holds is a no-op, not a failure.
+          command.type === "thread.coordination.apply" ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),
         (_planned) =>
           new OrchestratorDispatchError({
@@ -19098,6 +19222,61 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* skipsSourceLock
         ? dispatch
         : threadDispatch.withLock(command.sourceThreadId, dispatch);
+    }
+    // Planned before any lock, so a change naming a side chat or subagent never locks it before its
+    // parent; then locked in id order and planned again. A command id with a receipt is answered
+    // before any lock: an applied change would plan as a conflict, and a reused id is never planned.
+    if (command.type === "thread.coordination.apply") {
+      const readReceipt = commandReceipts.getByCommandId(command.commandId).pipe(
+        Effect.mapError(
+          (cause) =>
+            new OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause,
+            }),
+        ),
+      );
+      const answerReceipt = (receipt: CommandReceiptV2) =>
+        receipt.commandType !== command.type || receipt.threadId !== command.threadId
+          ? Effect.fail(
+              new OrchestratorCommandIdConflictError({
+                commandId: command.commandId,
+                commandType: command.type,
+                receiptCommandType: receipt.commandType,
+                receiptThreadId: receipt.threadId,
+                commandThreadId: command.threadId,
+              }),
+            )
+          : replayCommandReceipt(command, receipt);
+      const receipt = yield* readReceipt;
+      if (Option.isSome(receipt)) return yield* answerReceipt(receipt.value);
+      const refused = yield* planCoordinationCommand(command).pipe(
+        Effect.as(undefined),
+        Effect.catchTags({ OrchestratorDispatchError: (error) => Effect.succeed(error) }),
+      );
+      if (refused !== undefined) {
+        // The same command can commit between the receipt read and this plan; its retry replays.
+        // A failed re-read keeps the refusal, which says what was wrong with the change.
+        const raced = yield* readReceipt.pipe(
+          Effect.tapError((error) =>
+            Effect.logWarning("Coordination receipt re-read failed", {
+              commandId: command.commandId,
+              cause: error,
+            }),
+          ),
+          Effect.orElseSucceed(() => Option.none()),
+        );
+        if (Option.isNone(raced)) return yield* refused;
+        return yield* answerReceipt(raced.value);
+      }
+      const lockIds = threadCoordinationThreadIds(command.changes);
+      return yield* threadDispatch.withDeletionLock(
+        lockIds.reduceRight(
+          (locked, threadId) => threadDispatch.withLock(threadId, locked),
+          dispatchWithReceiptEffect(command),
+        ),
+      );
     }
     if (
       command.type === "thread.delete" ||
@@ -20049,6 +20228,45 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     getThreadTitles: Effect.fn("OrchestratorV2.getThreadTitles")(function (threadIds) {
       return projectionStore.getThreadTitles(threadIds).pipe(Effect.mapError(shellProjectionError));
     }),
+    getRecordedCoordinations: Effect.fn("OrchestratorV2.getRecordedCoordinations")(function* (
+      threadIds,
+    ) {
+      return yield* projectionStore.getRecordedCoordinations(threadIds);
+    }, Effect.mapError(shellProjectionError)),
+    getCoordinatedThreadIds: Effect.fn("OrchestratorV2.getCoordinatedThreadIds")(function* (
+      coordinatorThreadId,
+    ) {
+      return (
+        (yield* projectionStore.listCoordinatedThreadIds([coordinatorThreadId])).get(
+          coordinatorThreadId,
+        ) ?? []
+      );
+    }, Effect.mapError(shellProjectionError)),
+    getCoordinatedThreads: Effect.fn("OrchestratorV2.getCoordinatedThreads")(function* (
+      coordinatorThreadId,
+    ) {
+      const childIds =
+        (yield* projectionStore.listCoordinatedThreadIds([coordinatorThreadId])).get(
+          coordinatorThreadId,
+        ) ?? [];
+      const listed = childIds.slice(0, COORDINATED_THREADS_LIMIT);
+      const recorded = yield* projectionStore.getRecordedCoordinations(listed);
+      const byId = new Map(
+        (yield* projectionStore.getThreadShells(listed)).map((shell) => [shell.id, shell] as const),
+      );
+      // Most recently active first, as listed.
+      const shells = listed.map((threadId) => byId.get(threadId) ?? null);
+      return {
+        // The durable record is the truth; a row an older build rewrote may lack the field.
+        threads: shells.flatMap((shell) => {
+          // A side chat or subagent is never coordinated, even if it carries an old link.
+          if (shell === null || !isListedThreadLineage(shell.lineage)) return [];
+          const coordination = recorded.get(shell.id);
+          return coordination ? [{ ...shell, coordination }] : [shell];
+        }),
+        truncated: childIds.length > listed.length,
+      };
+    }, Effect.mapError(shellProjectionError)),
     getThreadEventSequence: Effect.fn("OrchestratorV2.getThreadEventSequence")(function (threadId) {
       return eventSink
         .latestSequence({ threadId })

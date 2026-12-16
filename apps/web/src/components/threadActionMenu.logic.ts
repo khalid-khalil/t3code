@@ -25,6 +25,12 @@ export type ThreadActionMenuId =
   | "regenerate-title"
   | "mark-unread"
   | "organize"
+  | "sidebar-show-under"
+  | `sidebar-show-under:${string}`
+  | "sidebar-top-level"
+  | "sidebar-nesting-reset"
+  | "coordinate-under"
+  | "coordination-stop"
   | "hand-off"
   | "share-guest"
   | "move-workspace"
@@ -39,6 +45,9 @@ export type ThreadActionMenuId =
 
 /** `group` opens the dialog. `group:<id>` joins that group. `groups` is the submenu itself. */
 export type GroupMenuId = "groups" | "group" | `group:${string}` | "ungroup";
+
+/** `sidebar-show-under:<thread key>` shows the thread under that thread in this sidebar. */
+export const SIDEBAR_SHOW_UNDER_PREFIX = "sidebar-show-under:";
 
 export type DraftActionMenuId =
   | "copy"
@@ -138,6 +147,8 @@ export interface ThreadActionMenuState {
   /** The thread's machine offers links, this client may move threads, and no move is under way. */
   readonly canContinueElsewhere?: boolean;
   readonly canMoveWorkspace?: boolean;
+  /** The real, server-stored coordination link; absent where the thread cannot be coordinated. */
+  readonly coordination?: { readonly coordinated: boolean };
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
@@ -155,6 +166,18 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  /** This device's display-only nesting: the row is indented, a choice overrides the default, and
+   * the threads it can show under. */
+  readonly sidebarNesting?: {
+    readonly nested: boolean;
+    readonly overridden: boolean;
+    readonly showUnder?: ReadonlyArray<{ readonly key: string; readonly title: string }>;
+  };
+  /**
+   * The real coordination link, stored on the server. Present when this thread can be coordinated;
+   * `coordinated` adds the way out.
+   */
+  readonly coordination?: { readonly coordinated: boolean };
 };
 
 /**
@@ -162,6 +185,7 @@ export type SidebarThreadMenuState = Omit<
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+  if (action.startsWith("sidebar-")) return false;
   return ![
     "find",
     "organize",
@@ -441,6 +465,34 @@ export function buildSidebarThreadMenuItems(
         ]
       : []),
   ];
+  const display: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...(state.sidebarNesting?.showUnder?.length
+      ? [
+          {
+            id: "sidebar-show-under" as const,
+            label: resolve(msg("Show under… (this device)")),
+            children: state.sidebarNesting.showUnder.map((candidate) => ({
+              id: `${SIDEBAR_SHOW_UNDER_PREFIX}${candidate.key}` as const,
+              label: candidate.title,
+            })),
+          },
+        ]
+      : []),
+    ...(state.sidebarNesting?.nested
+      ? [{ id: "sidebar-top-level" as const, label: resolve(msg("Show at top level")) }]
+      : []),
+    ...(state.sidebarNesting?.overridden
+      ? [{ id: "sidebar-nesting-reset" as const, label: resolve(msg("Reset placement")) }]
+      : []),
+  ];
+  const coordination: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = state.coordination
+    ? [
+        { id: "coordinate-under" as const, label: resolve(msg("Coordinate under…")) },
+        ...(state.coordination.coordinated
+          ? [{ id: "coordination-stop" as const, label: resolve(msg("Stop coordination")) }]
+          : []),
+      ]
+    : [];
   const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canContinueElsewhere
       ? [
@@ -480,7 +532,7 @@ export function buildSidebarThreadMenuItems(
           id: "organize",
           label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
         },
-        organize,
+        joinMenuGroups([organize, display, coordination]),
       ),
     ],
     [
@@ -630,6 +682,24 @@ export function buildThreadActionMenuItems(
             icon: "folder",
             disabled: state.isRunning,
           },
+        ]
+      : []),
+    ...(state.coordination
+      ? [
+          {
+            id: "coordinate-under" as const,
+            label: resolve(msg("Coordinate under…")),
+            icon: "link-2",
+          },
+          ...(state.coordination.coordinated
+            ? [
+                {
+                  id: "coordination-stop" as const,
+                  label: resolve(msg("Stop coordination")),
+                  icon: "unlink-2",
+                },
+              ]
+            : []),
         ]
       : []),
     ...(state.canContinueElsewhere

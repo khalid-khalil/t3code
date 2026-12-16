@@ -7963,6 +7963,7 @@
   ],
   "fda0450ccea561e4": "Cela efface définitivement l’historique de conversation de ces fils.",
   "2f1902bea5d4da3c": "Échec de la suppression des fils",
+  "9543b8f7f70f2bdc": "Coordination arrêtée",
   "d8110806b37e275e": "Impossible de créer le fil",
   "d83ad0e030e11756": "Projet créé",
   "34a59f5a86403a52": "Impossible de transformer le fil en projet",
@@ -8428,7 +8429,11 @@
           [
             "term",
             "select",
-            { "cr": "demande de modification", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "demande de modification",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8437,7 +8442,11 @@
           [
             "term",
             "select",
-            { "cr": "demandes de modification", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "demandes de modification",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8696,6 +8705,9 @@
   "37217296b2d03faf": "Déplacer vers un projet…",
   "73b1134b02efda15": "Continuer sur une autre machine…",
   "be9c6f9e4e9bd781": "Transformer en projet",
+  "853cafd56c3485dc": "Afficher sous… (cet appareil)",
+  "ec2be878a2a6357b": "Afficher au premier niveau",
+  "ea0f55d24c4620cf": "Réinitialiser l’emplacement",
   "662e3aee2fab6995": "Comportement de la clôture automatique",
   "b342eb56e62beedd": "Suivre les paramètres",
   "8f769eaef1b7d7e8": "Jamais",
@@ -10579,6 +10591,9 @@
   "0e88ab9f5175886c": [["item"], " déposé sur ", ["target"], "."],
   "01c4c228140e4c4d": ["Déplacer ", ["name"]],
   "3ed9c97f8d57c3ee": "Détails du fil",
+  "b8cac8f6837f6c48": "Répartition",
+  "4663ac5032e062ab": "Claude n’a pas encore indiqué ce qui remplit le contexte de cette session. Il répond tant que sa session est ouverte.",
+  "f338c37346fa29aa": [["provider"], " n’indique pas ce qui remplit son contexte."],
   "43c5fbd02c6f330a": "Afficher moins",
   "28d123ab4d64cf98": [
     "Afficher ",
@@ -10588,6 +10603,42 @@
     },
     " de plus"
   ],
+  "df31314745d41230": "La coordination n’a pas été modifiée",
+  "8ccd591b1f23a1b8": "Modification de la coordination annulée",
+  "b462039a1e2ea83d": "Résultat envoyé au coordinateur",
+  "92f8d468850828dd": "Le résultat n’a pas été envoyé",
+  "950f513ac78b5e2e": "Le résultat n’a pas été marqué comme lu",
+  "481dc907b6d44adf": "La tâche n’a pas été annulée",
+  "08372bfbfc6bdc0b": "Le paramètre n’a pas été enregistré",
+  "f94519fd78d083d2": "Modifier…",
+  "54b133bcd69da7ad": ["Associé par vous ", ["when"]],
+  "a6b689215476ba99": ["Associé par un agent ", ["when"]],
+  "de8c7f815f87ec4f": ["Associé par l’agent ", ["title"], " ", ["when"]],
+  "968061b7f0ef1da1": ["Coordination · ", ["count"], " à voir"],
+  "dc7a4e66f1716fa4": "Coordination",
+  "55508447959290d0": ["Impossible de charger la coordination. ", ["reason"]],
+  "22e18a62399d020f": "Coordinateur",
+  "5d0731f2eb87f76a": "Chaîne de coordination",
+  "93634c1ac8305950": "Un autre fil",
+  "e54d8bccd1678810": "Un autre fil, indisponible",
+  "75cab28b162da3e8": ["Coordonné par ", ["title"]],
+  "6149784c6bed8764": "Coordonné par un autre fil",
+  "58858cb74fe0bb3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Coordonne ", ["count"], " fil"],
+        "other": ["Coordonne ", ["count"], " fils"]
+      }
+    ]
+  ],
+  "6a7d1a27a646c0d1": ["Placé sous ", ["title"], " sur cet appareil"],
+  "d1b551cab1c69029": "Coordonner sous…",
+  "828ab347962895de": "Arrêter la coordination",
+  "f18627256a900579": "Fils coordonnés",
+  "14553b1ed5d29e15": [["count"], " en cours"],
+  "0475363ab0dea4b0": "Nouveau",
   "35e3215e8ad8e268": ["Ticket ", ["key"], " : ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -10605,6 +10656,9 @@
   "6db1a671fe0d556c": "Charge de la machine",
   "a249c54a2e2de3b4": "Processeur",
   "15166c1be00d83be": "Indisponible",
+  "514fb0e3d09c5d69": ["Estimation obsolète de ", ["time"]],
+  "2c99eb7d7627c440": ["Estimé par Claude Code à ", ["time"]],
+  "ab7bc0bfae8b165f": "Répartition du contexte estimée par Claude Code",
   "9086c514bf648d6b": [
     [
       "count",
@@ -10770,6 +10824,32 @@
   ],
   "159ddd0d146a0f22": "Surveillance : l’agent se réveille quand les checks se terminent, que quelqu’un commente ou que la branche entre en conflit. Cliquez pour arrêter.",
   "1cbc8b5db51b4c77": "Fusionner",
+  "746f47c3588e9f3a": "Fournisseur inconnu",
+  "120e4422fb42a3e9": "Ce fournisseur",
+  "bc1d995674a0d192": "Tentera de reprendre",
+  "cfe19ada5b4ba934": "Nouvelle session avec résumé",
+  "bec0ce02dbe320ab": "Repart de zéro",
+  "4487a1165823ae73": "Fournisseur indisponible",
+  "1e0fe338f70056cc": "Session terminée",
+  "a5bbe5508e7b11a9": "Reprise incertaine",
+  "e4b128b84298b7fc": "Pas encore de session",
+  "8885656838742a3e": "Les données de T3 indiquent une session du fournisseur que le prochain message peut reprendre. T3 n’a pas vérifié que le fournisseur la conserve encore.",
+  "cd73c8534f3a0337": "Le prochain message démarre une autre session du fournisseur et lui transmet un résumé de celle-ci.",
+  "a8c3641d2ee2ecdf": "/clear est armé : le prochain message démarre sans la conversation précédente.",
+  "4deb925760f39e5f": [
+    ["provider"],
+    " est désactivé ou indisponible : la session ne pourra pas reprendre avant son retour."
+  ],
+  "3051889519ba70ec": "La session du fournisseur a été fermée. Le prochain message en démarre une nouvelle.",
+  "4f9c70703a4ed4d7": "La session du fournisseur s’est terminée la dernière fois par une erreur. Sa reprise sera décidée au début du prochain tour.",
+  "43513ab36d9a3b17": "Aucune session du fournisseur n’a encore démarré pour ce fil.",
+  "24f629a93672a30b": "Pas encore de tour",
+  "525ec0d650c9b405": ["Probablement chaud jusqu’à environ ", ["time"]],
+  "1fd881edbf4baf6f": ["Partiellement chaud jusqu’à environ ", ["time"]],
+  "b3dbe79160fe236e": ["Expire vers ", ["time"]],
+  "3cf7aae93940c0b5": "Probablement expiré",
+  "bccf6145d00a9195": "Non utilisé par le prochain message",
+  "1853dd60f06f1a58": "Ne s’appliquera pas : nouveau modèle",
   "9f6da3c4955bdd3a": "Non commencé",
   "8e87a705b94895b2": "En cours",
   "923f23c203c37117": "Tâches",
@@ -10932,6 +11012,10 @@
   "649cf2b56d20bc6c": "Les dépôts apparaissent ici dès que ce fil les modifie.",
   "712008dc3d24f18f": "Ce fil n’a pas encore de worktrees de dépôt.",
   "97979066245a093e": ["Afficher ", ["count"], " de plus"],
+  "04da0efe13a35749": ["Tâches · ", ["count"], " non lues"],
+  "53f9c8e2d790a3a5": "Tâches",
+  "ef8de3b2589b23d5": "Seules les tâches les plus récentes sont affichées.",
+  "263b9c6c5d263394": "Arrêter la coordination",
   "04abeda4a56d909d": "Autres dépôts...",
   "320889a026aa8c2a": ["Ajout d’un worktree de ", ["name"], "..."],
   "e89974d6fdbe5552": "Retirer de ce fil",
@@ -11048,6 +11132,7 @@
   "e294915783acc627": "Échec de l’appel d’outil",
   "8ecb601325fea12b": ["Ouvrir ", ["title"]],
   "bbe34284050132a0": "Ouvrir le fil créé",
+  "865bf16c4c493a14": "Ouvrir le fil coordonné",
   "8fb2556815ae2a75": "Ouvrir le fil du sous-agent",
   "d75cf9ecf4f0be12": [
     {
@@ -11424,7 +11509,10 @@
   "aa3c0b142e86e0b7": "Modifications",
   "89b47ad6c14843e3": "Serveurs",
   "bc3eb65b3b8e1dd9": "Lignée",
+  "e475b278332fb3f1": "Coordination",
+  "c68423e65a0a85b7": "Sorties",
   "ae019410a77801db": "Tâches de l’agent",
+  "422d5f68437d8035": "Session",
   "8adb8d5bf0dd8021": "Charge de la machine",
   "65ffeb57c792abf4": "Lignée et discussions annexes",
   "be81ceabbb653b72": ["Modification de ", ["label"]],
@@ -12235,6 +12323,17 @@
   "a7f7db481296601d": "Installées",
   "010a240f0d18e933": "Les versions n’ont pas été vérifiées.",
   "ba30007427030d21": "Aucun",
+  "43f48f300a69c922": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche en arrière-plan fera son rapport au prochain tour."],
+        "other": [["count"], " tâches en arrière-plan feront leur rapport au prochain tour."]
+      }
+    ]
+  ],
+  "7ccc7f7b29d2b8a3": "Aucune tâche en arrière-plan en cours.",
   "4c34950054e6bfaf": "Niveaux de gris",
   "4616108b82f69568": "Rouge / vert (protanopie)",
   "1d1ad81fc523bcc6": "Vert / rouge (deutéranopie)",
@@ -12286,6 +12385,21 @@
   "b4a42c255cfd77b7": "Texte de l’alerte",
   "e17631514b1249e7": "Envoyer",
   "abf353ad9fc0ef97": "Inconnu",
+  "7092c869d17314a7": [["percent"], "% de succès au dernier tour"],
+  "86a6975200a5ecd3": "Estimé d’après la durée de vie du cache indiquée par la dernière requête, comptée à partir du début de sa réponse : l’expiration réelle est donc un peu plus tôt. Non vérifié auprès du fournisseur.",
+  "7ea33bdb2ab73796": "Le prochain message part vers une nouvelle session du fournisseur, qui démarre sans ce cache.",
+  "abbe871633ea840d": "Le prochain message utilise un autre modèle, qui ne peut pas lire le cache de ce modèle.",
+  "22de4efd1389c6bd": "La dernière requête n’a écrit aucune nouvelle entrée de cache, donc aucune durée de vie n’a été indiquée. Lire le cache le rafraîchit, mais T3 ne peut pas savoir pour combien de temps.",
+  "0f8b957cb48a49a9": [
+    ["provider"],
+    " indique les succès de cache, pas la durée de conservation d’un cache."
+  ],
+  "d576013a3e7faad3": [
+    "Les définitions d’outils sont mises en cache pendant 5 minutes ; ensuite, seul le reste du prompt reste en cache, jusqu’à environ ",
+    ["time"],
+    "."
+  ],
+  "7bdbf6671e6d62b8": "Les définitions d’outils étaient en cache pendant 5 minutes et ont expiré. Le reste du prompt est peut-être encore en cache.",
   "0765135698602fa1": "Latitude",
   "36a71e4aa21e0b7a": "Longitude",
   "90487122b9954f87": "Lieu prédéfini",
@@ -13665,7 +13779,17 @@
   "ec4bf0bce12d6b9c": "Association...",
   "3e42814d5a07cf27": "Associer",
   "2fa87a620c5db1e0": "Associer une pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " veut fusionner dans ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " veut fusionner dans ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Impossible d’enregistrer l’accès des mainteneurs",
   "0132728080519974": [
     "Impossible de copier le lien de la ",
@@ -15317,7 +15441,14 @@
   "90084d8fffa782d8": "Associée par vous",
   "d7ed527e069220cf": "Créée depuis ce fil",
   "8f6d43742110dd63": "Associée par l’agent",
-  "a3d03da7c8b9912e": ["associée", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "associée",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Trouvée dans la pile",
   "edd5611a96a67013": "Écartée",
   "3d6039f3e56f6448": "En attente de l’état de l’hôte",
@@ -15350,10 +15481,24 @@
   "5f029a6440de2840": "Éléments associés indisponibles",
   "f4c3f09d10b451b3": "L’environnement du fil n’est pas disponible.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " associée"], "other": [["count"], " associées"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " associée"],
+        "other": [["count"], " associées"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " ouverte"], "other": [["count"], " ouvertes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ouverte"],
+        "other": [["count"], " ouvertes"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Surveillance : l’agent se réveille quand les checks se terminent, que quelqu’un commente ou que la branche entre en conflit",
   "15a560968264b0ed": "Ouvrir",
@@ -16045,7 +16190,16 @@
   "e05df18a60c4310e": "Politique partagée",
   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "seconde",
+        "other": "secondes"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
@@ -18027,6 +18181,7 @@
   "6d08f0285e2bbf34": "Ajouter un dossier",
   "b7820a37d8ff1918": "Les dépôts situés dans ce dossier font partie du projet dès qu’ils s’y trouvent. Ajoutez un dossier pour en intégrer un situé ailleurs.",
   "111a44209dc6e701": "Supprimer",
+  "449fd7f3be0cec54": "Assigner une tâche…",
   "daafb41c2b3c066f": "Dans le fichier d’espace de travail",
   "2c5c798252f91fdc": "Ajouter",
   "7e4d1ce9725c2327": "Suivez un dépôt ou un dossier situé n’importe où sur la machine de ce projet.",
@@ -18578,6 +18733,40 @@
   "8d60a0a27c146cab": "Inactif",
   "2cca418a60f63106": "Actif",
   "e55b6868eba798d4": "Session",
+  "9748879122572bcc": "Reprise",
+  "ef2a40101aaca75f": "Cache du prompt",
+  "1e376e401c003674": ["Le dernier tour a lu ", ["percent"], "% de son entrée depuis le cache."],
+  "7660a668ac953dd8": "Les fournisseurs ne permettent pas de garder un cache chaud sans envoyer de tour.",
+  "e05c0a82dfbc26f2": "Tokens",
+  "48dac8c3a249d8b8": [["count"], " tokens sur les tours du fournisseur de ce fil"],
+  "7b886f2a7301dcf0": ["Entrée : ", ["count"]],
+  "88952d77c5e2ac49": ["Lectures du cache : ", ["count"]],
+  "4127148813794b6a": ["Écritures du cache : ", ["count"]],
+  "77788154c2358e18": ["Sortie : ", ["count"], ", ", ["reasoning"], " de raisonnement"],
+  "0a632e1e038aa79d": ["Sortie : ", ["count"]],
+  "cc6a8fc4f6f7c5ce": ["Sous-agents et compactage : ", ["count"]],
+  "85085a45ba1a5b86": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " tour n’a indiqué son utilisation qu’en partie, le total est donc un minimum."
+        ],
+        "other": [
+          ["count"],
+          " tours n’ont indiqué leur utilisation qu’en partie, le total est donc un minimum."
+        ]
+      }
+    ]
+  ],
+  "88115a8da0bbd620": "Les tâches déléguées sont comptées dans leurs propres fils.",
+  "1fc8392dd073676d": "Équivalent API",
+  "2617c162c48694c2": ["Équivalent API, ", ["provider"]],
+  "06c23b47564ff401": "Coût estimé",
+  "e246e4cd768107f8": ["Coût estimé, ", ["provider"]],
+  "5b94ee79cfc2f548": "…",
   "b0e31fd17b86d6cb": "Suspendue",
   "9119efe941b9fc8c": "Verrouillée",
   "70088606cb5fb2ec": "Déverrouillée",
@@ -18813,6 +19002,11 @@
   "1c4e8f979f5fe1f0": "À l’écoute",
   "9eef6c4b1c023fee": ["Activer ", ["title"]],
   "8e922e5211799412": ["Actions pour ", ["title"]],
+  "44c264761a6fe354": [
+    "Seuls les ",
+    ["count"],
+    " fils coordonnés les plus récemment actifs sont affichés."
+  ],
   "8b56e0605e19e3dc": "Exécution planifiée",
   "f0d49fad92e40d2e": "Prompt envoyé à l’agent",
   "bb1b44f68d7576b1": "Exécution prévue à la fermeture de la fenêtre ; aucune exécution démarrée pour l’instant.",
@@ -18849,6 +19043,14 @@
   "1a1bbef01a4c2aaf": "Destination",
   "5c4e7c23312b0d86": "Fil de destination",
   "8b479a8cc85ec5d8": "Rechercher des fils",
+  "d20da971fb713edd": "Rechercher par fil ou projet",
+  "d894cde1498c46ea": "Coordinateurs",
+  "fbee426040e2ffd7": "Coordonner sous…",
+  "414812051fc842dc": "Le coordinateur peut voir l’état de ce fil, lui assigner des tâches et recevoir ses résultats. Il n’obtient aucun accès supplémentaire.",
+  "7fe6174528517fe2": "Aucun fil ne peut diriger celui-ci.",
+  "3d9b354325f8f174": "Aucun fil ne correspond.",
+  "a806a4f2256cc549": "Le fil choisi ne correspond pas à cette recherche. Effacez la recherche pour l’utiliser.",
+  "ecc1acfa4377221d": "Coordonner",
   "93b04434101c9bf1": "Rechercher dans tous les fils...",
   "541e21fa1e96b792": "La tâche planifiée est incomplète",
   "e27927a14d0cbb8a": "Ajoutez un titre, un prompt, un projet et un modèle.",
@@ -22238,6 +22440,28 @@
   "2bebb2c9c65ced7b": "T3 Code ne peut pas afficher les limites des connexions ChatGPT. Consultez votre utilisation dans ChatGPT ou utilisez une connexion par abonnement Codex CLI pour voir les limites ici.",
   "d57eef71f53204b9": "Coût",
   "794c799ae95f95cd": "Sans prix",
+  "c947d7d795dc4962": "Ce n’est pas une facture. Votre abonnement couvre ces requêtes.",
+  "a852710b37694f6f": "Une estimation minimale aux prix catalogue, pas une facture.",
+  "3887b3b12d467fe5": [
+    "Ce n’est pas une facture. L’utilisation de ",
+    ["provider"],
+    " est couverte par votre abonnement ; c’est le minimum que coûteraient les mêmes tokens aux prix catalogue de l’API."
+  ],
+  "55940517901a8fe8": [
+    "Le minimum que coûterait l’utilisation de ",
+    ["provider"],
+    " aux prix catalogue de l’API. Vous payez ce qu’indique la facture de votre fournisseur."
+  ],
+  "f82077359c92c0e4": [
+    "Le minimum que coûterait l’utilisation de ",
+    ["provider"],
+    " aux prix catalogue de l’API. T3 ne sait pas comment cette connexion est facturée."
+  ],
+  "e7f0fabac8aeca6a": "Aucun prix enregistré pour ces modèles. Ouvrez Utilisation pour charger les prix.",
+  "76418a9e7f8c323b": [["count"], " tokens n’ont pas pu être chiffrés et sont exclus."],
+  "4c81d7518ae94421": "Un minimum : les suppléments pour contexte long et priorité sont exclus, et chaque écriture de cache est facturée au tarif de 5 minutes.",
+  "15d8d7fd143ce261": ["Prix enregistrés : ", ["date"], "."],
+  "44bfdd02a7acc42e": "Arrière-plan",
   "f22f04439026c7a9": "Tokens",
   "ccc3d1ee721610e0": "Pour 1 M de tokens",
   "d2ab31a194e6bdba": "Succès de cache",
@@ -22682,6 +22906,9 @@
   "b64bad46b0393fcc": "lire l'exécution",
   "8779da9f65deb1b4": "filtrer",
   "115c69de3202f664": "Ouvrir",
+  "3cd6fc461b6d28f1": "Réveiller ce fil à l’arrivée d’un résultat",
+  "cc2b76d414d1d099": "Désactivé : les résultats attendent ici et dans les outils de coordination. Activé : chaque résultat est envoyé comme message, et un fil occupé le reçoit après son tour en cours.",
+  "91a2b75d2ecaee0f": "La coordination permet à un fil de suivre les autres et de leur envoyer des tâches. Placez ce fil sous un coordinateur, ou choisissez Coordonner sous… dans le menu d’un fil pour placer un autre fil sous celui-ci. Un lien ne donne jamais à un fil l’accès aux fichiers ou aux outils d’un autre fil.",
   "a7cada74ffde72c4": [
     [
       "count",
@@ -22921,6 +23148,61 @@
   "819c3ca502415a0b": "L’environnement local est désactivé.",
   "79183ccad52902e4": "Saisie du terminal",
   "44d5235a44eca3e1": "Historique du terminal",
+  "fd43fa1e4fcb7dd9": "Ce fil n’est plus directement sous ce coordinateur. Actualisez et réessayez.",
+  "87d5c463ae04f8b0": "La tâche n’a pas été envoyée. Vérifiez la connexion et réessayez.",
+  "fc154a9327c7c0aa": "Le fil a refusé la tâche. Vérifiez ses paramètres et réessayez.",
+  "1cd4da0aaf878629": [
+    ["title"],
+    " envoie ces instructions au fil choisi. La réponse finale du fil revient comme résultat. Aucun des deux fils n’obtient ainsi l’accès à l’autre."
+  ],
+  "4e05d813f70ab25c": "Ce fil n’est plus directement sous ce coordinateur. Fermez cette fenêtre et choisissez un autre fil.",
+  "dd31d135d000310a": ["Envoi à ", ["title"]],
+  "cfe701bfb53622fa": "Indiquez quoi faire et à quoi ressemble un bon résultat.",
+  "854e2dec6a312278": [
+    "Les instructions comptent ",
+    ["length"],
+    " caractères. La limite est de ",
+    ["max"],
+    "."
+  ],
+  "585aa07303f8d01f": ["Jusqu’à ", ["max"], " caractères."],
+  "3c1b66a2c683daa3": "Envoyer",
+  "974a04ffb0b75168": "Assigner une tâche",
+  "56a6cea252256bc1": "Envoyer à",
+  "d4b3fe97dd0501a8": "Instructions",
+  "5c592e35fadf7c09": "un autre fil",
+  "2d342b12a8d36f3f": ["À : ", ["title"]],
+  "c9df08728253b5a8": ["De : ", ["title"]],
+  "8bcb2174415df170": "Résultat",
+  "91129eae4b4e5453": "Ce résultat a été raccourci. La réponse complète se trouve dans le fil.",
+  "955bc6cad21b056a": "Annulée avant de commencer.",
+  "af7a7de2d3f10dff": "L’exécution du fil a été annulée.",
+  "0b3fb813370da429": "Le résultat s’affichera ici une fois la tâche terminée.",
+  "32a073a8adcd0d20": "Le résultat n’a pas été envoyé au coordinateur.",
+  "83c62324698dd3be": ["Envoyé au coordinateur ", ["when"], "."],
+  "308dd63aed1c3740": "Marqué comme lu.",
+  "a1643f381aed9651": "Afficher le texte complet",
+  "be9ed39d6362db57": "Tâches de coordination",
+  "30c63cadd5703cdb": "Envoyer le résultat au coordinateur",
+  "661d217e254bf7b9": "Marquer comme lu",
+  "1466df2c5a758e50": "Arrêtez le fil pour annuler la tâche en cours",
+  "d0c5ee9495f65e6f": "En file d’attente",
+  "638f1b4ffe5821a1": "En cours",
+  "826402046f290ebf": "Terminée",
+  "886ed4fe3d654fc6": "En échec",
+  "c7385b831e124c4d": "Interrompue",
+  "482bdbaefb0fca70": "Annulée",
+  "1906b580fc086ade": "Connexion",
+  "3141f3f95751ddcc": "Reconnexion",
+  "a16df4c66580e3f6": "Hors ligne",
+  "f6a43bc42835c997": "Approbation requise",
+  "e43506eb6b18bd46": "Réponse requise",
+  "9b287a850d173311": "Action requise",
+  "e4a29d3b2438e3d2": "Demande en attente",
+  "d62427548b0fb923": "Préparation",
+  "7742cb5e4128eb27": "Limite atteinte",
+  "6a77d9517e0a9989": "Inactif",
+  "4e6f683c0905bad0": "Non chargé",
   "b10c32722fb81062": ["Diapositive ", ["number"]],
   "d27c0abf15356201": "Ce navigateur ne peut pas afficher les diapositives.",
   "687612b219717474": "Aperçu limité aux présentations de 1 à 500 diapositives.",
@@ -23243,6 +23525,9 @@
   "dad537d19fd2b20d": [["free"], " libres sur ", ["total"]],
   "5e392fe6184a9cfd": [["percent"], " % utilisé"],
   "41301931ddd142c7": [["used"], " sur ", ["total"], " utilisés, ", ["free"], " libres"],
+  "a6f46b3ff310dda8": "Sorties",
+  "c491cf9bb5c4a95b": "Cette image n’a pas encore d’aperçu.",
+  "f53b7ae3875b7c0f": "Les sorties de l’historique antérieur non chargé ne sont pas listées.",
   "8c4d63afc3ec27fc": "Espace disque faible",
   "efe351f7ec99eea8": "Impossible de lire cette réponse.",
   "15dd6ee655517763": "Impossible de reprendre la lecture.",

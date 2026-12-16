@@ -47,6 +47,8 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
+  OrchestrationV2AppThreadJson,
+  type OrchestrationV2AppThread,
   RunAttemptId,
   RunId,
   ScheduledTaskId,
@@ -54,6 +56,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -406,7 +409,7 @@ const layerTest = Layer.mergeAll(
   Layer.provide(layerProjectServiceTest),
   Layer.provide(McpSessionRegistryTestkit.layer),
   Layer.provide(McpProviderSessions.layer),
-  Layer.provide(SqlitePersistence.layerMemory),
+  Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
   Layer.provideMerge(ServerSettings.layerTest()),
@@ -3036,7 +3039,843 @@ const writeHtmlRenderRun = Effect.fn("test.writeHtmlRenderRun")(function* (input
   return { runId, pagePath };
 });
 
+// A thread row as a build from before coordination decodes and writes it back.
+const OlderThreadRowJson = Schema.fromJsonString(
+  OrchestrationV2AppThreadJson.mapFields(({ coordination: _coordination, ...fields }) => fields),
+);
+const decodeOlderThreadRow = Schema.decodeEffect(OlderThreadRowJson);
+const encodeOlderThreadRow = Schema.encodeEffect(OlderThreadRowJson);
+
 it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
+  it.effect(
+    "applies coordination changes atomically, reversibly, and without lineage effects",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const projectId = ProjectId.make("coordination-project");
+        const otherProjectId = ProjectId.make("coordination-other-project");
+        for (const [id, title] of [
+          [projectId, "Coordination project"],
+          [otherProjectId, "Other project"],
+        ] as const) {
+          yield* seedProject({
+            projectId: id,
+            title,
+            workspaceRoot: `/workspace/${id}`,
+            defaultModelSelection: null,
+            createdAt: "2026-12-01T00:00:00.000Z",
+          });
+        }
+        const create = (key: string, inProject = projectId) =>
+          orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make(`coordination-create-${key}`),
+            threadId: ThreadId.make(`coordination-${key}`),
+            projectId: inProject,
+            title: `Synthetic ${key}`,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+          });
+        for (const key of ["master", "a", "b", "c"]) yield* create(key);
+        yield* create("elsewhere", otherProjectId);
+        const t = (key: string) => ThreadId.make(`coordination-${key}`);
+        const coordinatorOf = (key: string) =>
+          Effect.map(
+            orchestrator.getThreadProjection(t(key)),
+            (projection) => projection.thread.coordination?.coordinatorThreadId ?? null,
+          );
+        const apply = (
+          commandId: string,
+          changes: ReadonlyArray<readonly [string, string | null, string | null]>,
+        ) =>
+          orchestrator.dispatch({
+            type: "thread.coordination.apply",
+            commandId: CommandId.make(commandId),
+            threadId: t(changes[0]![0]),
+            changes: changes.map(([thread, coordinator, expected]) => ({
+              threadId: t(thread),
+              coordinatorThreadId: coordinator === null ? null : t(coordinator),
+              expectedCoordinatorThreadId: expected === null ? null : t(expected),
+            })),
+          });
+        const before = yield* orchestrator.getThreadProjection(t("a"));
+
+        // Applies to every thread in one commit, as the organization event older builds decode.
+        const applied = yield* apply("coordination-apply", [
+          ["a", "master", null],
+          ["b", "master", null],
+        ]);
+        assert.deepEqual(
+          applied.storedEvents.map((stored) => [stored.event.type, stored.event.threadId]),
+          [
+            ["thread.tags-updated", t("a")],
+            ["thread.tags-updated", t("b")],
+          ],
+        );
+        assert.equal(yield* coordinatorOf("a"), t("master"));
+        assert.equal(yield* coordinatorOf("b"), t("master"));
+        // Its retry replays the receipt and changes nothing.
+        assert.isTrue((yield* apply("coordination-apply", [["a", "master", null]])).replayed);
+
+        // Coordination is not lineage, activity, settlement or a run.
+        const after = yield* orchestrator.getThreadProjection(t("a"));
+        assert.deepEqual(after.thread.lineage, before.thread.lineage);
+        assert.equal(
+          DateTime.toEpochMillis(after.thread.updatedAt),
+          DateTime.toEpochMillis(before.thread.updatedAt),
+        );
+        assert.equal(after.thread.settledOverride, before.thread.settledOverride);
+        assert.lengthOf(after.runs, 0);
+        const shell = yield* orchestrator.getShellSnapshot();
+        const shellOf = (key: string) => shell.threads.find((thread) => thread.id === t(key));
+        assert.equal(shellOf("a")?.coordination?.coordinatorThreadId, t("master"));
+        assert.isDefined(shellOf("a"), "a coordinated thread stays listed");
+
+        // One stale or invalid entry refuses all of them, naming each problem.
+        const refused = yield* apply("coordination-refused", [
+          ["c", "master", null],
+          ["a", null, null],
+          ["elsewhere", "master", null],
+        ]).pipe(Effect.flip);
+        assert.instanceOf(refused, Orchestrator.OrchestratorDispatchError);
+        assert.include(String(refused.cause), "coordination-a is under coordination-master");
+        assert.isNull(yield* coordinatorOf("c"), "nothing in a refused change applies");
+        assert.isNull(yield* coordinatorOf("elsewhere"), "nothing in a refused change applies");
+        assert.equal(yield* coordinatorOf("a"), t("master"));
+
+        // A link may cross projects: it grants nothing, so an overall coordinator can lead
+        // section coordinators that keep their own threads. A client's link is the user's.
+        yield* apply("coordination-overall", [["master", "elsewhere", null]]);
+        assert.equal(yield* coordinatorOf("master"), t("elsewhere"));
+        assert.equal(yield* coordinatorOf("a"), t("master"), "the section keeps its threads");
+        assert.deepEqual(
+          (yield* orchestrator.getThreadProjection(t("master"))).thread.coordination?.setBy,
+          { actor: "user" },
+        );
+        // A fourth level and a cycle are refused, whichever end they come from.
+        const fourth = yield* apply("coordination-fourth-level", [["c", "a", null]]).pipe(
+          Effect.flip,
+        );
+        assert.include(String(fourth.cause), "4 levels");
+        const cycle = yield* apply("coordination-cycle", [["elsewhere", "a", null]]).pipe(
+          Effect.flip,
+        );
+        assert.include(String(cycle.cause), "one of the threads under it");
+        yield* apply("coordination-overall-undo", [["master", null, "elsewhere"]]);
+
+        // Two clients that both saw c uncoordinated race: the locks let exactly one win.
+        const raced = yield* Effect.all(
+          [
+            apply("coordination-race-1", [["c", "master", null]]).pipe(Effect.result),
+            apply("coordination-race-2", [["c", "master", null]]).pipe(Effect.result),
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.deepEqual(raced.map(Result.isSuccess).toSorted(), [false, true]);
+
+        // Undo restores every thread the change moved.
+        yield* apply("coordination-undo", [
+          ["a", null, "master"],
+          ["b", null, "master"],
+          ["c", null, "master"],
+        ]);
+        for (const key of ["a", "b", "c"]) assert.isNull(yield* coordinatorOf(key));
+
+        // Deleting a coordinator leaves its threads, and they can still be taken out.
+        yield* apply("coordination-reapply", [["a", "master", null]]);
+        yield* orchestrator.dispatch({
+          type: "thread.delete",
+          commandId: CommandId.make("coordination-delete-master"),
+          threadId: t("master"),
+        });
+        const orphan = yield* orchestrator.getThreadProjection(t("a"));
+        assert.isNull(orphan.thread.deletedAt);
+        assert.equal(orphan.thread.coordination?.coordinatorThreadId, t("master"));
+        yield* apply("coordination-unlink-orphan", [["a", null, "master"]]);
+        assert.isNull(yield* coordinatorOf("a"));
+      }),
+  );
+
+  it.effect("keeps coordination through rows an older build rewrote, and lists every child", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const projectId = ProjectId.make("coordination-durable-project");
+      yield* seedProject({
+        projectId,
+        title: "Durable coordination",
+        workspaceRoot: "/workspace/coordination-durable",
+        defaultModelSelection: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+      });
+      const t = (key: string) => ThreadId.make(`durable-${key}`);
+      for (const key of ["lead", "kept", "unlinked", "archived", "deleted"]) {
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`durable-create-${key}`),
+          threadId: t(key),
+          projectId,
+          title: `Durable ${key}`,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+      }
+      const change = (key: string, coordinator: string | null, expected: string | null) => ({
+        threadId: t(key),
+        coordinatorThreadId: coordinator === null ? null : t(coordinator),
+        expectedCoordinatorThreadId: expected === null ? null : t(expected),
+      });
+      const coordinatorOf = (key: string) =>
+        Effect.map(
+          orchestrator.getThreadProjection(t(key)),
+          (projection) => projection.thread.coordination?.coordinatorThreadId ?? null,
+        );
+
+      // The ordering thread must be one the change names.
+      assert.instanceOf(
+        yield* orchestrator
+          .dispatch({
+            type: "thread.coordination.apply",
+            commandId: CommandId.make("durable-bad-anchor"),
+            threadId: t("lead"),
+            changes: [change("kept", "lead", null)],
+          })
+          .pipe(Effect.flip),
+        Orchestrator.OrchestratorDispatchError,
+      );
+
+      yield* orchestrator.dispatch({
+        type: "thread.coordination.apply",
+        commandId: CommandId.make("durable-apply"),
+        threadId: t("kept"),
+        changes: ["kept", "unlinked", "archived", "deleted"].map((key) =>
+          change(key, "lead", null),
+        ),
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.coordination.apply",
+        commandId: CommandId.make("durable-unlink"),
+        threadId: t("unlinked"),
+        changes: [change("unlinked", null, "lead")],
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.archive",
+        commandId: CommandId.make("durable-archive"),
+        threadId: t("archived"),
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.delete",
+        commandId: CommandId.make("durable-delete"),
+        threadId: t("deleted"),
+      });
+
+      // A V2 build from before the migration-history check (2026-12-12) opens this database
+      // and rewrites a row the way its projector does: decode with its schema, which lacks the
+      // field, and encode the result back. Later builds refuse to start instead (see Migrations).
+      const stripRow = (key: string) =>
+        Effect.gen(function* () {
+          const [row] = yield* sql<{ readonly payload_json: string }>`
+            SELECT payload_json FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${t(key)}
+          `;
+          const older = yield* decodeOlderThreadRow(row!.payload_json);
+          assert.isFalse(Object.hasOwn(older, "coordination"));
+          const rewritten = yield* encodeOlderThreadRow(older);
+          yield* sql`
+            UPDATE orchestration_v2_projection_threads
+            SET payload_json = ${rewritten}
+            WHERE thread_id = ${t(key)}
+          `;
+        });
+      yield* stripRow("kept");
+      yield* stripRow("unlinked");
+      assert.isNull(yield* coordinatorOf("kept"), "the row lost the field");
+
+      // Startup puts the durable record back, and leaves the explicit unlink unlinked. The layer is
+      // shared across tests, so counts are lower bounds; each thread is checked on its own.
+      assert.isAtLeast(yield* projections.restoreRecordedCoordinations, 1);
+      assert.equal(yield* coordinatorOf("kept"), t("lead"));
+      assert.isNull(yield* coordinatorOf("unlinked"));
+      assert.equal(yield* projections.restoreRecordedCoordinations, 0, "restoring is idempotent");
+
+      // A row an older build rewrote gets the record back on this build's next write of it.
+      yield* stripRow("kept");
+      yield* orchestrator.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("durable-rename"),
+        threadId: t("kept"),
+        title: "Durable kept, renamed",
+      });
+      assert.equal(yield* coordinatorOf("kept"), t("lead"));
+
+      // Compare-and-set reads the durable record, so a stripped row cannot fake "uncoordinated".
+      yield* stripRow("kept");
+      assert.instanceOf(
+        yield* orchestrator
+          .dispatch({
+            type: "thread.coordination.apply",
+            commandId: CommandId.make("durable-stale-expectation"),
+            threadId: t("kept"),
+            changes: [change("kept", null, null)],
+          })
+          .pipe(Effect.flip),
+        Orchestrator.OrchestratorDispatchError,
+      );
+
+      // Discovery lists archived and stripped children from the durable record, never deleted ones.
+      const listed = yield* orchestrator.getCoordinatedThreads(t("lead"));
+      assert.deepEqual(
+        listed.threads
+          .map((thread) => [thread.id, thread.coordination?.coordinatorThreadId] as const)
+          .toSorted(([left], [right]) => left.localeCompare(right)),
+        [
+          [t("archived"), t("lead")],
+          [t("kept"), t("lead")],
+        ],
+      );
+      assert.isFalse(listed.truncated);
+      // Leave no rewritten row behind for later tests on this shared layer.
+      yield* projections.restoreRecordedCoordinations;
+    }),
+  );
+
+  it.effect("projects a link and a fieldless row write in one commit in either order", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectId = ProjectId.make("coordination-commit-project");
+      yield* seedProject({
+        projectId,
+        title: "Commit order",
+        workspaceRoot: "/workspace/coordination-commit",
+        defaultModelSelection: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+      });
+      const t = (key: string) => ThreadId.make(`commit-${key}`);
+      for (const key of ["lead", "first", "second"]) {
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`commit-create-${key}`),
+          threadId: t(key),
+          projectId,
+          title: `Commit ${key}`,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+      }
+      const now = yield* DateTime.now;
+      const link = { coordinatorThreadId: t("lead"), setAt: now };
+      const rowEvent = (
+        key: string,
+        name: string,
+        type: "thread.tags-updated" | "thread.visited",
+        payload: OrchestrationV2AppThread,
+      ) => ({
+        id: EventId.make(`commit-${key}-${name}`),
+        type,
+        threadId: t(key),
+        providerInstanceId: payload.providerInstanceId,
+        occurredAt: now,
+        payload,
+      });
+      const coordinatorOf = (key: string) =>
+        Effect.map(
+          orchestrator.getThreadProjection(t(key)),
+          (projection) => projection.thread.coordination ?? null,
+        );
+
+      // Field first, then a write built from the row as it was before the commit.
+      const first = (yield* orchestrator.getThreadProjection(t("first"))).thread;
+      yield* eventSink.write({
+        events: [
+          rowEvent("first", "link", "thread.tags-updated", { ...first, coordination: link }),
+          rowEvent("first", "visit", "thread.visited", first),
+        ],
+      });
+      assert.equal((yield* coordinatorOf("first"))?.coordinatorThreadId, t("lead"));
+
+      // A fieldless write, then an explicit unlink: the unlink wins and is never refilled.
+      const second = (yield* orchestrator.getThreadProjection(t("second"))).thread;
+      yield* eventSink.write({
+        events: [
+          rowEvent("second", "link", "thread.tags-updated", { ...second, coordination: link }),
+        ],
+      });
+      const linked = (yield* orchestrator.getThreadProjection(t("second"))).thread;
+      const { coordination: _dropped, ...fieldless } = linked;
+      yield* eventSink.write({
+        events: [
+          rowEvent("second", "visit", "thread.visited", fieldless),
+          rowEvent("second", "unlink", "thread.tags-updated", { ...linked, coordination: null }),
+        ],
+      });
+      assert.isNull(yield* coordinatorOf("second"));
+      // Whatever other tests on this shared layer left behind, an explicit unlink is never restored.
+      yield* (yield* ProjectionStore.ProjectionStoreV2).restoreRecordedCoordinations;
+      assert.isNull(yield* coordinatorOf("second"), "an explicit unlink is never restored");
+      assert.equal((yield* coordinatorOf("first"))?.coordinatorThreadId, t("lead"));
+    }),
+  );
+
+  it.effect(
+    "refuses a malformed change before taking any lock, so deletions never wait on it",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const projectId = ProjectId.make("coordination-malformed-project");
+        yield* seedProject({
+          projectId,
+          title: "Malformed",
+          workspaceRoot: "/workspace/coordination-malformed",
+          defaultModelSelection: null,
+          createdAt: "2026-12-01T00:00:00.000Z",
+        });
+        const t = (key: string) => ThreadId.make(`malformed-${key}`);
+        for (const key of ["lead", "doomed"]) {
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make(`malformed-create-${key}`),
+            threadId: t(key),
+            projectId,
+            title: `Malformed ${key}`,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+          });
+        }
+        const malformed = [
+          // The ordering thread is not one the change names.
+          {
+            commandId: CommandId.make("malformed-anchor"),
+            threadId: t("lead"),
+            changes: [
+              {
+                threadId: t("doomed"),
+                coordinatorThreadId: t("lead"),
+                expectedCoordinatorThreadId: null,
+              },
+            ],
+          },
+          // A thread that does not exist.
+          {
+            commandId: CommandId.make("malformed-missing"),
+            threadId: t("ghost"),
+            changes: [
+              {
+                threadId: t("ghost"),
+                coordinatorThreadId: t("lead"),
+                expectedCoordinatorThreadId: null,
+              },
+            ],
+          },
+        ];
+        const [refusals, deleted] = yield* Effect.all(
+          [
+            Effect.forEach(malformed, (command) =>
+              orchestrator
+                .dispatch({ type: "thread.coordination.apply", ...command })
+                .pipe(Effect.flip),
+            ),
+            orchestrator.dispatch({
+              type: "thread.delete",
+              commandId: CommandId.make("malformed-delete"),
+              threadId: t("doomed"),
+            }),
+          ],
+          { concurrency: "unbounded" },
+        );
+        for (const refusal of refusals) {
+          assert.instanceOf(refusal, Orchestrator.OrchestratorDispatchError);
+        }
+        assert.isAbove(deleted.storedEvents.length, 0);
+        // A refusal before the locks records no receipt, so the same id can be sent again once fixed.
+        const fixed = yield* orchestrator.dispatch({
+          type: "thread.coordination.apply",
+          commandId: CommandId.make("malformed-anchor"),
+          threadId: t("lead"),
+          changes: [
+            { threadId: t("lead"), coordinatorThreadId: null, expectedCoordinatorThreadId: null },
+          ],
+        });
+        assert.lengthOf(fixed.storedEvents, 0, "a change that already holds is a no-op");
+      }),
+  );
+
+  it.effect("replays an applied change after a lost response, even once its threads moved on", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projectId = ProjectId.make("coordination-replay-project");
+      yield* seedProject({
+        projectId,
+        title: "Replay",
+        workspaceRoot: "/workspace/coordination-replay",
+        defaultModelSelection: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+      });
+      const t = (key: string) => ThreadId.make(`replay-${key}`);
+      for (const key of ["lead", "child"]) {
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`replay-create-${key}`),
+          threadId: t(key),
+          projectId,
+          title: `Replay ${key}`,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+      }
+      const link = {
+        type: "thread.coordination.apply" as const,
+        commandId: CommandId.make("replay-link"),
+        threadId: t("child"),
+        changes: [
+          {
+            threadId: t("child"),
+            coordinatorThreadId: t("lead"),
+            expectedCoordinatorThreadId: null,
+          },
+        ],
+      };
+      const applied = yield* orchestrator.dispatch(link);
+      // The client never saw that response. Meanwhile the user unlinked the thread elsewhere.
+      yield* orchestrator.dispatch({
+        type: "thread.coordination.apply",
+        commandId: CommandId.make("replay-unlink"),
+        threadId: t("child"),
+        changes: [
+          {
+            threadId: t("child"),
+            coordinatorThreadId: null,
+            expectedCoordinatorThreadId: t("lead"),
+          },
+        ],
+      });
+      // Its retry replays the original receipt instead of planning against the newer state.
+      const retried = yield* orchestrator.dispatch(link);
+      assert.isTrue(retried.replayed);
+      assert.equal(retried.sequence, applied.sequence);
+      assert.isNull(
+        (yield* orchestrator.getThreadProjection(t("child"))).thread.coordination ?? null,
+        "the replay changed nothing",
+      );
+
+      // A retry sent while the original is in flight reads no receipt first. Each interleaving runs
+      // the dispatches on separate fibers, gated so the race lands the same way every run, and
+      // bounded so a wrong lock path fails instead of hanging.
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const listCoordinated = projections.listCoordinatedThreadIds;
+      const findThread = projections.findThread;
+      let planCalls = 0;
+      let planGate: (call: number) => Effect.Effect<void> = () => Effect.void;
+      let findGate: () => Effect.Effect<void> = () => Effect.void;
+      const planSpy = vi
+        .spyOn(projections, "listCoordinatedThreadIds")
+        .mockImplementation((threadIds) => {
+          planCalls += 1;
+          return planGate(planCalls).pipe(Effect.andThen(listCoordinated(threadIds)));
+        });
+      const findSpy = vi.spyOn(projections, "findThread").mockImplementation((threadId) => {
+        const gate = findGate;
+        findGate = () => Effect.void;
+        return gate().pipe(Effect.andThen(findThread(threadId)));
+      });
+      const bounded = <A, E>(effect: Effect.Effect<A, E>) =>
+        effect.pipe(
+          Effect.timeoutOrElse({
+            duration: "5 seconds",
+            orElse: () => Effect.die("a raced dispatch hung"),
+          }),
+        );
+      const setChild = (
+        commandId: string,
+        coordinator: ThreadId | null,
+        expected: ThreadId | null,
+      ) =>
+        orchestrator.dispatch({
+          type: "thread.coordination.apply",
+          commandId: CommandId.make(commandId),
+          threadId: t("child"),
+          changes: [
+            {
+              threadId: t("child"),
+              coordinatorThreadId: coordinator,
+              expectedCoordinatorThreadId: expected,
+            },
+          ],
+        });
+      yield* Effect.gen(function* () {
+        // 1. The retry reads no receipt, then the original commits, then the retry plans against
+        // the new state. The plan refuses, the retry re-reads the receipt and replays, and it never
+        // takes a lock: it finishes while another command holds the child's lock.
+        const relinkAfter = { ...link, commandId: CommandId.make("replay-relink-after") };
+        const retryReadNoReceipt = yield* Deferred.make<void>();
+        const originalCommitted = yield* Deferred.make<void>();
+        findGate = () =>
+          Deferred.succeed(retryReadNoReceipt, undefined).pipe(
+            Effect.andThen(Deferred.await(originalCommitted)),
+          );
+        const retryFiber = yield* orchestrator
+          .dispatch(relinkAfter)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* bounded(Deferred.await(retryReadNoReceipt));
+        const committed = yield* bounded(orchestrator.dispatch(relinkAfter));
+        const holderLocked = yield* Deferred.make<void>();
+        const releaseHolder = yield* Deferred.make<void>();
+        planCalls = 0;
+        planGate = (call) =>
+          call === 2
+            ? Deferred.succeed(holderLocked, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseHolder)),
+              )
+            : Effect.void;
+        const holder = yield* setChild("replay-hold-lock", null, t("lead")).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* bounded(Deferred.await(holderLocked));
+        yield* Deferred.succeed(originalCommitted, undefined);
+        const retried = yield* bounded(Fiber.join(retryFiber));
+        assert.isNotTrue(committed.replayed);
+        assert.isTrue(retried.replayed);
+        assert.equal(retried.sequence, committed.sequence);
+        planGate = () => Effect.void;
+        yield* Deferred.succeed(releaseHolder, undefined);
+        yield* bounded(Fiber.join(holder));
+
+        // 2. The retry plans before the original commits: its plan passes, it waits on the locks,
+        // and under them it finds the original's receipt and replays without planning again.
+        yield* setChild("replay-unlink-2", null, null).pipe(Effect.ignore);
+        const relinkBefore = { ...link, commandId: CommandId.make("replay-relink-before") };
+        const originalLocked = yield* Deferred.make<void>();
+        const releaseOriginal = yield* Deferred.make<void>();
+        const retryPlanned = yield* Deferred.make<void>();
+        planCalls = 0;
+        planGate = (call) =>
+          call === 2
+            ? Deferred.succeed(originalLocked, undefined).pipe(
+                Effect.andThen(Deferred.await(releaseOriginal)),
+              )
+            : call === 3
+              ? Deferred.succeed(retryPlanned, undefined)
+              : Effect.void;
+        const originalFiber = yield* orchestrator
+          .dispatch(relinkBefore)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* bounded(Deferred.await(originalLocked));
+        const secondFiber = yield* orchestrator
+          .dispatch(relinkBefore)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* bounded(Deferred.await(retryPlanned));
+        yield* Deferred.succeed(releaseOriginal, undefined);
+        const first = yield* bounded(Fiber.join(originalFiber));
+        const second = yield* bounded(Fiber.join(secondFiber));
+        assert.isNotTrue(first.replayed);
+        assert.isTrue(second.replayed);
+        assert.equal(second.sequence, first.sequence);
+        assert.equal(planCalls, 3, "the retry did not plan again under the locks");
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            planSpy.mockRestore();
+            findSpy.mockRestore();
+          }),
+        ),
+      );
+    }),
+  );
+
+  it.effect("never holds a side chat's lock while its parent is locked parent-first", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const executor = yield* ThreadCommandExecutor.ThreadCommandExecutor;
+      const projectId = ProjectId.make("coordination-interleave-project");
+      yield* seedProject({
+        projectId,
+        title: "Interleave",
+        workspaceRoot: "/workspace/coordination-interleave",
+        defaultModelSelection: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+      });
+      // The side chat sorts first, so a lock order by id alone would take it before its parent.
+      const parent = ThreadId.make("interleave-parent");
+      const sideChat = ThreadId.make("interleave-aside");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("interleave-create-parent"),
+        threadId: parent,
+        projectId,
+        title: "Interleave parent",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const parentThread = (yield* orchestrator.getThreadProjection(parent)).thread;
+      const now = yield* DateTime.now;
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("interleave-side-chat-created"),
+            type: "thread.created",
+            threadId: sideChat,
+            providerInstanceId: parentThread.providerInstanceId,
+            occurredAt: now,
+            payload: {
+              ...parentThread,
+              id: sideChat,
+              title: "Interleave side chat",
+              lineage: {
+                parentThreadId: parent,
+                relationshipToParent: null,
+                rootThreadId: parent,
+                sideChat: true,
+              },
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        ],
+      });
+
+      // Command ids that already have receipts: a thread's create, and a change ordered on it.
+      const other = ThreadId.make("interleave-other");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("interleave-create-other"),
+        threadId: other,
+        projectId,
+        title: "Interleave other",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const linked = yield* orchestrator.dispatch({
+        type: "thread.coordination.apply",
+        commandId: CommandId.make("interleave-link-other"),
+        threadId: other,
+        changes: [
+          { threadId: other, coordinatorThreadId: parent, expectedCoordinatorThreadId: null },
+        ],
+      });
+
+      // Archive, subagent follow-ups and stop take a parent's lock, then its side chat's.
+      const parentHeld = yield* Deferred.make<void>();
+      const takeSideChat = yield* Deferred.make<void>();
+      const parentFirst = yield* executor
+        .withLock(
+          parent,
+          Deferred.succeed(parentHeld, undefined).pipe(
+            Effect.andThen(Deferred.await(takeSideChat)),
+            Effect.andThen(executor.withLock(sideChat, Effect.succeed("both"))),
+          ),
+        )
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(parentHeld);
+      // A regression waits on the held parent lock; fail on a real-time deadline instead of hanging.
+      const answeredWithoutLocks = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        TestClock.withLive(
+          Effect.timeoutOrElse(effect, {
+            duration: "5 seconds",
+            orElse: () => Effect.die("waited for the parent's lock"),
+          }),
+        );
+      const sideChatChange = {
+        threadId: sideChat,
+        coordinatorThreadId: parent,
+        expectedCoordinatorThreadId: null,
+      };
+
+      // A change ordered on the side chat would take its lock first and wait for the parent, while
+      // the parent-first holder waits for the side chat. It is refused before taking any lock.
+      const refused = yield* answeredWithoutLocks(
+        orchestrator
+          .dispatch({
+            type: "thread.coordination.apply",
+            commandId: CommandId.make("interleave-side-chat"),
+            threadId: sideChat,
+            changes: [sideChatChange],
+          })
+          .pipe(Effect.flip),
+      );
+      assert.instanceOf(refused, Orchestrator.OrchestratorDispatchError);
+      assert.include(String(refused.cause), "cannot be coordinated");
+
+      // A reused command id is never planned, so it must not lock the threads its changes name.
+      const reusedCreate = yield* answeredWithoutLocks(
+        orchestrator
+          .dispatch({
+            type: "thread.coordination.apply",
+            commandId: CommandId.make("interleave-create-other"),
+            threadId: other,
+            changes: [sideChatChange],
+          })
+          .pipe(Effect.flip),
+      );
+      assert.instanceOf(reusedCreate, Orchestrator.OrchestratorCommandIdConflictError);
+      assert.include(reusedCreate.message, "handled as thread.create");
+      const reusedOnSideChat = yield* answeredWithoutLocks(
+        orchestrator
+          .dispatch({
+            type: "thread.coordination.apply",
+            commandId: CommandId.make("interleave-link-other"),
+            threadId: sideChat,
+            changes: [sideChatChange],
+          })
+          .pipe(Effect.flip),
+      );
+      assert.instanceOf(reusedOnSideChat, Orchestrator.OrchestratorCommandIdConflictError);
+      // Same command type and thread: the stored result is replayed, whatever the new changes say.
+      const replayed = yield* answeredWithoutLocks(
+        orchestrator.dispatch({
+          type: "thread.coordination.apply",
+          commandId: CommandId.make("interleave-link-other"),
+          threadId: other,
+          changes: [
+            sideChatChange,
+            { threadId: other, coordinatorThreadId: null, expectedCoordinatorThreadId: parent },
+          ],
+        }),
+      );
+      assert.isTrue(replayed.replayed);
+      assert.equal(replayed.sequence, linked.sequence);
+
+      yield* Deferred.succeed(takeSideChat, undefined);
+      assert.equal(yield* Fiber.join(parentFirst), "both");
+    }),
+  );
+
   it.effect("deleting a thread deletes nested and archived subagent threads", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

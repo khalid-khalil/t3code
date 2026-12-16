@@ -311,6 +311,7 @@ import {
   OrchestrationV2ForceStopThreadError,
   OrchestrationV2DispatchCommandError,
   OrchestrationV2GetShellSnapshotError,
+  OrchestrationV2CoordinationWorkError,
   OrchestrationV2CommandOutputError,
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2RpcSchemas,
@@ -441,7 +442,14 @@ import {
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
-import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import {
+  UsageCostEstimate,
+  UsageCostEstimateInput,
+  UsagePricing,
+  UsageReadError,
+  UsageSummary,
+  UsageSummaryInput,
+} from "./usage.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -683,6 +691,7 @@ export const WS_METHODS = {
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
+  serverEstimateUsageCost: "server.estimateUsageCost",
 
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
@@ -1324,6 +1333,12 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
 const WsServerRefreshUsageRatesRpc = Rpc.make(WS_METHODS.serverRefreshUsageRates, {
   payload: Schema.Struct({}),
   success: UsagePricing,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsServerEstimateUsageCostRpc = Rpc.make(WS_METHODS.serverEstimateUsageCost, {
+  payload: UsageCostEstimateInput,
+  success: UsageCostEstimate,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2380,6 +2395,73 @@ const WsOrchestrationV2GetThreadTitlesRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS
   error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
 });
 
+const WsOrchestrationV2GetCoordinatedThreadsRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.getCoordinatedThreads,
+  {
+    payload: OrchestrationV2RpcSchemas.getCoordinatedThreads.input,
+    success: OrchestrationV2RpcSchemas.getCoordinatedThreads.output,
+    error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+  },
+);
+
+const coordinationWorkRpc = <
+  const Tag extends
+    | typeof ORCHESTRATION_V2_WS_METHODS.getCoordinationWork
+    | typeof ORCHESTRATION_V2_WS_METHODS.assignCoordinationWork
+    | typeof ORCHESTRATION_V2_WS_METHODS.setCoordinationSettings
+    | typeof ORCHESTRATION_V2_WS_METHODS.deliverCoordinationResults
+    | typeof ORCHESTRATION_V2_WS_METHODS.acknowledgeCoordinationResults
+    | typeof ORCHESTRATION_V2_WS_METHODS.cancelCoordinationWork,
+  Input extends Schema.Top,
+  Output extends Schema.Top,
+>(
+  tag: Tag,
+  schemas: { readonly input: Input; readonly output: Output },
+) =>
+  Rpc.make(tag, {
+    payload: schemas.input,
+    success: schemas.output,
+    error: Schema.Union([
+      OrchestrationV2CoordinationWorkError,
+      OrchestrationV2GetShellSnapshotError,
+      EnvironmentAuthorizationError,
+    ]),
+  });
+
+const WsOrchestrationV2GetCoordinationWorkRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.getCoordinationWork,
+  OrchestrationV2RpcSchemas.getCoordinationWork,
+);
+const WsOrchestrationV2AssignCoordinationWorkRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.assignCoordinationWork,
+  OrchestrationV2RpcSchemas.assignCoordinationWork,
+);
+const WsOrchestrationV2SetCoordinationSettingsRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.setCoordinationSettings,
+  OrchestrationV2RpcSchemas.setCoordinationSettings,
+);
+const WsOrchestrationV2DeliverCoordinationResultsRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.deliverCoordinationResults,
+  OrchestrationV2RpcSchemas.deliverCoordinationResults,
+);
+const WsOrchestrationV2AcknowledgeCoordinationResultsRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.acknowledgeCoordinationResults,
+  OrchestrationV2RpcSchemas.acknowledgeCoordinationResults,
+);
+const WsOrchestrationV2CancelCoordinationWorkRpc = coordinationWorkRpc(
+  ORCHESTRATION_V2_WS_METHODS.cancelCoordinationWork,
+  OrchestrationV2RpcSchemas.cancelCoordinationWork,
+);
+
+const WsOrchestrationV2GetContextBreakdownRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.getContextBreakdown,
+  {
+    payload: OrchestrationV2RpcSchemas.getContextBreakdown.input,
+    success: OrchestrationV2RpcSchemas.getContextBreakdown.output,
+    error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsOrchestrationV2GetThreadLinkMetadataRpc = Rpc.make(
   ORCHESTRATION_V2_WS_METHODS.getThreadLinkMetadata,
   {
@@ -2794,6 +2876,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
+  WsServerEstimateUsageCostRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
@@ -2972,6 +3055,14 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetArchivedShellSnapshotRpc,
   WsOrchestrationV2GetThreadFamilyRpc,
   WsOrchestrationV2GetThreadTitlesRpc,
+  WsOrchestrationV2GetCoordinatedThreadsRpc,
+  WsOrchestrationV2GetCoordinationWorkRpc,
+  WsOrchestrationV2AssignCoordinationWorkRpc,
+  WsOrchestrationV2SetCoordinationSettingsRpc,
+  WsOrchestrationV2DeliverCoordinationResultsRpc,
+  WsOrchestrationV2AcknowledgeCoordinationResultsRpc,
+  WsOrchestrationV2CancelCoordinationWorkRpc,
+  WsOrchestrationV2GetContextBreakdownRpc,
   WsOrchestrationV2GetThreadLinkMetadataRpc,
   WsOrchestrationV2GetWorktreeThreadIdsRpc,
   WsOrchestrationV2GetOlderSettledThreadsRpc,

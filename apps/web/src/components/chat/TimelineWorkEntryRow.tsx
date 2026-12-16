@@ -418,6 +418,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     workEntry.projectedItem?.item.type === "notification"
       ? notificationChildThreadId(workEntry.projectedItem.item.source)
       : undefined;
+  // A coordinated thread is a thread of its own, not a subagent of this one.
+  const notifiedFromCoordination =
+    workEntry.projectedItem?.item.type === "notification" &&
+    workEntry.projectedItem.item.source.kind === "coordination";
   const groupView = use(WorkGroupViewCtx);
   const expandedEntries =
     groupView?.state.expandedEntries ?? ctx.workGroupViewState.expandedEntries;
@@ -816,6 +820,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           {notifiedSubagentThreadId ? (
             <NotifiedSubagentOpenButton
               threadId={notifiedSubagentThreadId}
+              coordinated={notifiedFromCoordination}
               onOpenThread={ctx.onOpenThread}
               onKeyDown={stopRowToggle}
             />
@@ -968,6 +973,7 @@ function QuestionAnswerHistory({
 
 function NotifiedSubagentOpenButton(props: {
   readonly threadId: ThreadId;
+  readonly coordinated: boolean;
   readonly onOpenThread: (
     threadId: ThreadId,
     environmentId?: EnvironmentId,
@@ -980,7 +986,7 @@ function NotifiedSubagentOpenButton(props: {
   const handlers = trigger((intent) => props.onOpenThread(props.threadId, undefined, intent));
   return (
     <InlineButton
-      aria-label={gt`Open subagent thread`}
+      aria-label={props.coordinated ? gt`Open coordinated thread` : gt`Open subagent thread`}
       {...handlers}
       onClick={(event) => {
         event.stopPropagation();
@@ -991,7 +997,7 @@ function NotifiedSubagentOpenButton(props: {
         handlers.onKeyDown?.(event);
       }}
     >
-      <T>Open subagent</T>
+      {props.coordinated ? <T>Open thread</T> : <T>Open subagent</T>}
     </InlineButton>
   );
 }

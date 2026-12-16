@@ -202,6 +202,12 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
           "Wake you once when its first run ends, only to act on its result. Best effort.",
       }),
     ),
+    coordinate: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "Put the new thread under you as its coordinator. It grants you no access. Same environment only; on failure the thread still starts and `coordinationError` says why.",
+      }),
+    ),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
@@ -214,6 +220,9 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     modelSelection: ModelSelection,
     runId: Schema.NullOr(RunId),
     status: Schema.NullOr(OrchestrationV2RunStatus),
+    /** With `coordinate`: you, once the thread is under you. */
+    coordinatorThreadId: Schema.optional(ThreadId),
+    coordinationError: Schema.optional(Schema.String),
   }),
   dependencies: [
     ...shared.dependencies,

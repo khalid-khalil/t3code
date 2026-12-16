@@ -1113,3 +1113,133 @@ describe("resolveScopedNewThreadProjectRef", () => {
     ).toBe(remote);
   });
 });
+
+describe("nested rows in drag and drop", () => {
+  type Spec = { key: string; nestedUnder?: string; group?: string; heading?: true; hidden?: true };
+  const rows = (section: SidebarSection, specs: Spec[]): SidebarListItem[] =>
+    specs.map((spec): SidebarListItem =>
+      spec.heading
+        ? { kind: "group", key: spec.key, section, group: spec.group!, collapsed: true }
+        : {
+            kind: "thread",
+            key: spec.key,
+            section,
+            ...(spec.group ? { group: spec.group } : {}),
+            ...(spec.hidden ? { hidden: true as const } : {}),
+            ...(spec.nestedUnder ? { nestedUnder: spec.nestedUnder } : {}),
+          },
+    );
+  const list = (pinned: Spec[], active: Spec[]): SidebarListItem[] => [
+    { kind: "marker", marker: "pinned-header" },
+    ...rows("pinned", pinned),
+    { kind: "marker", marker: "pinned-divider" },
+    { kind: "marker", marker: "active-placeholder" },
+    ...rows("active", active),
+    { kind: "marker", marker: "settled-header" },
+    { kind: "marker", marker: "settled-placeholder" },
+  ];
+  const roots = (specs: Spec[]) => specs.filter((spec) => !spec.nestedUnder).map((s) => s.key);
+  const plan = (
+    items: SidebarListItem[],
+    activeKey: string,
+    overId: string,
+    keys: { pinned?: Record<string, string>; active?: Record<string, string> },
+    current: { pinned: string[]; active: string[] },
+    activeSection: SidebarSection = "active",
+  ) => {
+    const target = resolveSidebarDropTarget(items, activeKey, overId);
+    if (!target) return null;
+    return planSidebarThreadDrop({
+      activeKey,
+      activeSection,
+      target,
+      pinnedOrder: current.pinned,
+      pinnedKeysById: new Map(Object.entries(keys.pinned ?? {})),
+      reorderableKeys: new Set([
+        ...Object.keys(keys.pinned ?? {}),
+        ...Object.keys(keys.active ?? {}),
+      ]),
+      activeOrder: current.active,
+      activeKeysById: new Map(Object.entries(keys.active ?? {})),
+    });
+  };
+  const written = (result: ReturnType<typeof plan>) =>
+    result?.kind === "move-active" || result?.kind === "reorder-pinned"
+      ? result.assignments
+      : result?.kind === "pin"
+        ? [{ id: "pin", orderKey: result.orderKey }, ...result.extraAssignments]
+        : [];
+
+  // By key A, P, B, C1, X, C2. C1 and C2 show under P, so Active reads A, P, C1, C2, B, X.
+  const activeKeys = { A: "b", P: "d", B: "f", C1: "h", X: "j", C2: "l" };
+  const active: Spec[] = [
+    { key: "A" },
+    { key: "P" },
+    { key: "C1", nestedUnder: "P" },
+    { key: "C2", nestedUnder: "P" },
+    { key: "B" },
+    { key: "X" },
+  ];
+  const activeItems = list([], active);
+  const current = { pinned: [], active: roots(active) };
+
+  it("drops after a two-child block, from above and from below, writing one key", () => {
+    // From above over the last child, and from below over the first: both land after the block.
+    expect(written(plan(activeItems, "A", "C2", { active: activeKeys }, current))).toEqual([
+      { id: "A", orderKey: "e" },
+    ]);
+    expect(written(plan(activeItems, "X", "C1", { active: activeKeys }, current))).toEqual([
+      { id: "X", orderKey: "e" },
+    ]);
+  });
+
+  it("moves a parent as one block and writes only the parent's key", () => {
+    const assignments = written(plan(activeItems, "P", "B", { active: activeKeys }, current));
+    expect(assignments.map(({ id }) => id)).toEqual(["P"]);
+    const orderKey = assignments[0]?.orderKey ?? "";
+    expect(orderKey > "f" && orderKey < "j").toBe(true);
+    expect(plan(activeItems, "P", "C2", { active: activeKeys }, current)).toEqual({ kind: "none" });
+  });
+
+  it("drops into Pinned after a nested block, never into a collapsed group after it", () => {
+    const pinned: Spec[] = [
+      { key: "P" },
+      { key: "C", nestedUnder: "P" },
+      { key: "G", group: "g", heading: true },
+      { key: "M", group: "g", hidden: true },
+    ];
+    const items = list(pinned, [{ key: "X" }]);
+    const target = resolveSidebarDropTarget(items, "X", "C");
+    expect(target?.section).toBe("pinned");
+    expect(target?.group).toBeNull();
+    expect(target?.pinnedOrder).toEqual(["P", "X", "M"]);
+    expect(
+      written(
+        plan(
+          items,
+          "X",
+          "C",
+          { pinned: { P: "b", C: "z", M: "d" }, active: { X: "b" } },
+          { pinned: ["P", "M"], active: ["X"] },
+        ),
+      ),
+    ).toEqual([{ id: "pin", orderKey: "c" }]);
+  });
+
+  it("lets a nested row change section but not reorder in its own", () => {
+    expect(resolveSidebarDropTarget(activeItems, "C1", "B")).toBeNull();
+    expect(resolveSidebarDropTarget(activeItems, "C1", "A")).toBeNull();
+    const items = list([{ key: "Q" }], active);
+    const pin = plan(
+      items,
+      "C1",
+      "Q",
+      { pinned: { Q: "m" }, active: activeKeys },
+      { pinned: ["Q"], active: roots(active) },
+    );
+    expect(pin?.kind).toBe("pin");
+    expect(
+      resolveSidebarDropTarget(items, "C1", sidebarMarkerId("settled-placeholder"))?.section,
+    ).toBe("settled");
+  });
+});

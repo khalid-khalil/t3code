@@ -233,11 +233,30 @@ export const writesWithCapability = <P, A, E, R>(handle: (params: P) => Effect.E
     () => writingCaller,
   );
 
-export const writesThreads = <P, A, E, R>(
-  threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
+/** A tool that acts as the calling thread here and takes `environmentId` only to refuse it. */
+export const actsAsCallerHere = <P, A, E, R>(
+  refused: string,
   handle: (params: P) => Effect.Effect<A, E, R>,
 ) =>
   declare(
+    (params: P) =>
+      requireThreadCaller.pipe(
+        Effect.andThen(writingCaller),
+        Effect.flatMap(() => handle(params)),
+      ),
+    () => Effect.fail(new OrchestratorMcpFailure({ code: "invalid_request", message: refused })),
+  );
+
+export const writesThreads = <P, A, E, R>(
+  threads: (params: P) => ReadonlyArray<ThreadId | undefined>,
+  handle: (params: P) => Effect.Effect<A, E, R>,
+  options?: {
+    /** The thread is this environment's alone: a call for a linked one is refused with this. */
+    readonly onlyHere?: string;
+  },
+) => {
+  const onlyHere = options?.onlyHere;
+  return declare(
     (params: P) =>
       Effect.gen(function* () {
         const caller = yield* writingCaller;
@@ -264,8 +283,12 @@ export const writesThreads = <P, A, E, R>(
           ),
         );
       }),
-    () => writingCaller,
+    onlyHere === undefined
+      ? () => writingCaller
+      : () =>
+          Effect.fail(new OrchestratorMcpFailure({ code: "invalid_request", message: onlyHere })),
   );
+};
 
 const escalationDenied = (refusal: DispatchModeRefusal) =>
   new OrchestratorMcpFailure({

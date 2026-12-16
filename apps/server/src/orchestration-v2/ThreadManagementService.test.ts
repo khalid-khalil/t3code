@@ -138,6 +138,54 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("workflowRun");
 });
 
+it.effect("strips a client-sent setBy so a coordination link records the user", () => {
+  const projectId = ProjectId.make("project:thread-management:coordination");
+  const thread = (key: string) => ThreadId.make(`thread:thread-management:coordination:${key}`);
+  const layer = makeLayer();
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    for (const key of ["lead", "child"]) {
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(`command:coordination:create:${key}`),
+        threadId: thread(key),
+        projectId,
+        title: key,
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+    }
+    const forged: OrchestrationV2Command = {
+      type: "thread.coordination.apply",
+      commandId: CommandId.make("command:coordination:link"),
+      threadId: thread("child"),
+      changes: [
+        {
+          threadId: thread("child"),
+          coordinatorThreadId: thread("lead"),
+          expectedCoordinatorThreadId: null,
+        },
+      ],
+      setBy: { actor: "agent", threadId: thread("lead") },
+    };
+    const stamped = ThreadManagementService.withCreationProvenance(forged, {
+      createdBy: "user",
+      creationSource: "web",
+    });
+    expect(stamped).not.toHaveProperty("setBy");
+    if (stamped.type !== "thread.coordination.apply") return expect.fail("wrong command");
+    yield* orchestrator.dispatch(stamped);
+    const linked = (yield* orchestrator.getThreadProjection(thread("child"))).thread;
+    expect(linked.coordination?.coordinatorThreadId).toBe(thread("lead"));
+    expect(linked.coordination?.setBy).toEqual({ actor: "user" });
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect(
   "refuses continuation dispatch on a project-disabled instance but allows replaying an accepted command",
   () => {

@@ -58,9 +58,12 @@ describe("thread details items", () => {
       }),
     ).toEqual([
       "relationships",
+      "coordination",
+      "outputs",
       "tasks",
       "usage",
       "context",
+      "session",
       "machineLoad",
       "environment",
       "workspace",

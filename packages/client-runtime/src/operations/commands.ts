@@ -28,6 +28,7 @@ import {
   type RuntimeMode,
   type RuntimeRequestId,
   type ThreadGroup,
+  type OrchestrationV2ThreadCoordinationChange,
   type ThreadId,
   type ThreadToolOverrides,
   type ThreadEnvMode,
@@ -177,6 +178,11 @@ export interface SetThreadInteractionModeInput extends ThreadCommandInput {
 
 export interface SetThreadToolOverridesInput extends ThreadCommandInput {
   readonly toolOverrides: ThreadToolOverrides;
+}
+
+export interface ApplyThreadCoordinationInput extends ThreadCommandInput {
+  /** All or none: any thread whose coordinator differs from what was expected fails them all. */
+  readonly changes: ReadonlyArray<OrchestrationV2ThreadCoordinationChange>;
 }
 
 export interface SetThreadGroupInput extends ThreadCommandInput {
@@ -871,6 +877,17 @@ export const setThreadGroup = Effect.fn("EnvironmentCommands.setThreadGroup")(fu
     ...(input.expectedGroup === undefined ? {} : { expectedGroup: input.expectedGroup }),
   });
 });
+
+export const applyThreadCoordination = Effect.fn("EnvironmentCommands.applyThreadCoordination")(
+  function* (input: ApplyThreadCoordinationInput) {
+    return yield* dispatch({
+      type: "thread.coordination.apply",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      changes: input.changes,
+    });
+  },
+);
 
 // Servers without native resume dispatch command.text verbatim; newer ones clear
 // it when manualContinuationOfRunId is set.

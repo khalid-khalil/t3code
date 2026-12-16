@@ -413,6 +413,7 @@ import {
   latestProviderTurnTokenUsage,
   shouldOfferResumeCompaction,
 } from "@t3tools/client-runtime/state/context-window";
+import { deriveSessionContinuity } from "@t3tools/client-runtime/state/session-insights";
 import {
   MOBILE_COMPOSER_VIEW_TRANSITION_NAME,
   MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
@@ -2980,6 +2981,44 @@ export default function ChatView(props: ChatViewProps) {
     providerStatuses,
     freshSessionPending,
   );
+  const detailsSessionLastRun =
+    activeProviderThread === undefined
+      ? undefined
+      : serverProjection?.runs.findLast(
+          (run) => run.providerThreadId === activeProviderThread.id && run.startedAt !== null,
+        );
+  const detailsSession =
+    isServerThread && serverProjection
+      ? {
+          providers: providerStatuses,
+          activeProviderThread: activeProviderThread ?? null,
+          providerThreads: serverProjection.providerThreads,
+          providerTurns: serverProjection.providerTurns,
+          liveUsage: activeThreadLiveTokenUsage,
+          continuity: deriveSessionContinuity({
+            providerThread: activeProviderThread,
+            handoffPending: pendingHandoff !== null,
+            freshSessionPending,
+            providerUsable: providerInstanceEntries.some(
+              (entry) =>
+                entry.instanceId === activeProviderThread?.providerInstanceId &&
+                entry.enabled &&
+                entry.isAvailable,
+            ),
+            lastSessionError:
+              serverProjection.providerSessions.findLast(
+                (session) =>
+                  session.providerInstanceId === activeProviderThread?.providerInstanceId,
+              )?.lastError ?? null,
+          }),
+          // A cache belongs to one model; the next send's model decides whether it is read.
+          modelChanged:
+            detailsSessionLastRun !== undefined &&
+            pendingHandoffSelection !== undefined &&
+            pendingHandoffSelection.model !== detailsSessionLastRun.modelSelection.model,
+          backgroundTasks: pendingBackgroundTasks.length,
+        }
+      : undefined;
   const compactThreadUnavailable =
     !canOperateThread ||
     !activeThread ||
@@ -4702,6 +4741,17 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}
+                  session={detailsSession}
+                  outputs={
+                    isServerThread
+                      ? {
+                          rows: serverVisibleTurnItems,
+                          hasMoreHistory: serverThreadHistory.hasMoreHistory,
+                          onFileOpen: openFileAttachmentStable,
+                          onImageExpand: onExpandTimelineImageStable,
+                        }
+                      : undefined
+                  }
                   taskList={detailsTaskList}
                 />
 

@@ -157,6 +157,7 @@ it.effect("resets a fork's pin, snooze, settle and delegation state but keeps it
       historyOrigin: "v1_import",
       linkOrigin,
       tags: ["private"],
+      coordination: { coordinatorThreadId: ThreadId.make("coordinator"), setAt: snoozedAt },
     };
     const sourceRun = makeSourceRun("completed");
     const result = yield* planFork(sourceRun, {
@@ -173,6 +174,16 @@ it.effect("resets a fork's pin, snooze, settle and delegation state but keeps it
     assert.isNull(result.targetThread.autoSettleDisabledAt);
     assert.isUndefined(result.targetThread.delegatedFrom);
     assert.isUndefined(result.targetThread.handoff);
+    // Coordination is the user's link on the source; neither forks nor side chats inherit it.
+    assert.isFalse(Object.hasOwn(result.targetThread, "coordination"));
+    // A delegated task cannot start a side chat, so this source is a local thread.
+    const { delegatedFrom: _delegatedFrom, ...localSourceThread } = sourceThread;
+    const sideChat = yield* planFork(
+      sourceRun,
+      { ...makeSourceProjection(sourceRun), thread: localSourceThread },
+      { sideChat: true },
+    );
+    assert.isFalse(Object.hasOwn(sideChat.targetThread, "coordination"));
     assert.equal(result.targetThread.historyOrigin, "v1_import");
     assert.deepEqual(result.targetThread.linkOrigin, linkOrigin);
     assert.deepEqual(result.targetThread.tags, ["private"]);

@@ -7,6 +7,8 @@ import {
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   type UsageAccessRequest,
+  type UsageCostEstimate,
+  type UsageCostEstimateInput,
   USAGE_CONTRACT_VERSION,
   type ServerSettings as ServerSettingsValue,
   type UsageProviderKind,
@@ -61,6 +63,7 @@ import {
   createOverrideRateTable,
   isUnlistedModel,
   parseRateTable,
+  priceUsage,
   type RateTable,
 } from "./usagePricing.ts";
 import { piLaunchSessionDir } from "@t3tools/provider-pi/server/usage";
@@ -309,6 +312,7 @@ export class UsageService extends Context.Service<
   {
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
+    readonly estimateCost: (input: UsageCostEstimateInput) => Effect.Effect<UsageCostEstimate>;
   }
 >()("t3/usage/UsageService") {}
 
@@ -678,6 +682,35 @@ export const make = Effect.gen(function* () {
     Effect.map(pricing),
     Effect.withSpan("UsageService.refreshRates"),
   );
+
+  // Reads the saved table only: a thread's panel must never start a price fetch.
+  const estimateCost = Effect.fn("UsageService.estimateCost")(function* (
+    input: UsageCostEstimateInput,
+  ) {
+    yield* loadSavedRates;
+    const settings = Option.getOrUndefined(yield* settingsService.getSettings.pipe(Effect.option));
+    const overrides = createOverrideRateTable(settings?.usagePriceOverrides ?? {});
+    const aliases = resolveModelAliases(settings?.usageModelAliases ?? {});
+    return {
+      pricing: pricing(),
+      records: input.records.map(({ model, totals }) => {
+        const priced = priceUsage(
+          rates,
+          {
+            model: aliases.get(model) ?? model,
+            totals,
+            reportedCostUsd: null,
+            speed: "standard",
+            // The totals sum many requests whose sizes are unknown, and long-context tiers apply
+            // per request, so price every token at the base tier.
+            modelCalls: Number.POSITIVE_INFINITY,
+          },
+          overrides,
+        );
+        return { model, costUsd: priced.costUsd, costSource: priced.costSource };
+      }),
+    } satisfies UsageCostEstimate;
+  });
 
   const readSettings = settingsService.getSettings.pipe(
     Effect.catchCause(
@@ -2496,7 +2529,7 @@ export const make = Effect.gen(function* () {
     return summary;
   });
 
-  return { readSummary, refreshRates, awaitPersisted } as const;
+  return { readSummary, refreshRates, estimateCost, awaitPersisted } as const;
 });
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));

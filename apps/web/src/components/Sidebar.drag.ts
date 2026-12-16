@@ -200,13 +200,19 @@ export function createSidebarSortingStrategy(input: {
     if (!active || active.kind === "marker" || !over || !rects[0]) return [];
     const target = resolveSidebarDropTarget(items, active.key, sidebarListItemId(over));
     if (!target) return [];
-    // A heading drags its members with it.
+    // A heading drags its members with it. A row carries its nested rows only within its section:
+    // elsewhere it lands alone and they stay where they are.
+    const carriesNested = target.section === active.section;
     const block: Row[] = [active];
-    if (active.kind === "group") {
-      for (const item of items.slice(activeIndex + 1)) {
-        if (item.kind !== "thread" || item.group !== active.group) break;
-        block.push(item);
-      }
+    for (const item of items.slice(activeIndex + 1)) {
+      if (item.kind !== "thread") break;
+      if (
+        active.kind === "group"
+          ? item.group !== active.group
+          : !carriesNested || item.nestedUnder !== active.key
+      )
+        break;
+      block.push(item);
     }
     const groups: Record<SidebarSection, Row[]> = {
       pinned: [],
@@ -257,10 +263,15 @@ export function createSidebarSortingStrategy(input: {
     const order = target.section === "settled" ? input.settledOrder : target.rows;
     const ranks = new Map(order.map((key, index) => [key, index]));
     const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
+    // Target rows leave out nested rows; one ranks with the row it is nested under.
+    const rankOf = (item: Row) =>
+      ranks.get(item.key) ??
+      (item.kind === "thread" && item.nestedUnder !== undefined
+        ? ranks.get(item.nestedUnder)
+        : undefined);
     // The settled order has no headings. There, a thread that sorts first in a group goes above it.
     let index = group.findIndex(
-      (item) =>
-        (ranks.get(item.key) ?? (item.kind === "group" ? -1 : Number.POSITIVE_INFINITY)) > rank,
+      (item) => (rankOf(item) ?? (item.kind === "group" ? -1 : Number.POSITIVE_INFINITY)) > rank,
     );
     const heading = group[index - 1];
     if (target.section === "settled" && heading?.kind === "group" && heading.group !== target.group)

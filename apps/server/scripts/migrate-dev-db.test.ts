@@ -180,7 +180,21 @@ const createFixtureSource = Effect.fn("createMigrateDevDbFixtureSource")(functio
         VALUES ('delivery-1', 'task-1', 'key-1', 1900000000000, '{}', '{}', '[]')`;
       yield* sql`INSERT INTO auth_sessions (session_id, subject, scopes, method, issued_at, expires_at)
         VALUES ('session-1', 'user', '[]', 'pairing', '2026-08-01', '2027-08-01')`;
-      if (toMigrationInclusive === undefined) yield* insertPeerLink(sql);
+      if (toMigrationInclusive === undefined) {
+        yield* insertPeerLink(sql);
+        yield* sql`INSERT INTO orchestration_v2_coordination_settings
+          (coordinator_thread_id, wake_on_result, updated_at) VALUES ('stopped-thread', 1, '2026-08-01')`;
+        for (const [id, runId] of [
+          ["unsent", null],
+          ["sent", "run-sent"],
+        ] as const) {
+          yield* sql`INSERT INTO orchestration_v2_coordination_assignments (
+              assignment_id, coordinator_thread_id, child_thread_id, instructions, status,
+              created_by_actor, child_message_id, child_run_id, created_at, updated_at
+            ) VALUES (${id}, 'settled-thread', 'stopped-thread', 'Do it', 'queued', 'user',
+              ${`message:coordination-assign:${id}`}, ${runId}, '2026-08-01', '2026-08-01')`;
+        }
+      }
     }),
   );
   return databasePath;
@@ -224,6 +238,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
             webhooks: number;
             transfers: number;
             links: number;
+            coordinationSettings: number;
           }>`
             SELECT
               (SELECT COUNT(*) FROM auth_sessions) AS auth,
@@ -231,9 +246,21 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
               (SELECT COUNT(*) FROM scheduled_task_webhook_replay_keys) +
                 (SELECT COUNT(*) FROM scheduled_task_webhook_pending) AS webhooks,
               (SELECT COUNT(*) FROM orchestration_v2_projection_context_transfers) AS transfers,
-              (SELECT COUNT(*) FROM peer_environment_links) AS links`;
-          return { threads, events, sessions, pullRequest, project, leftovers };
+              (SELECT COUNT(*) FROM peer_environment_links) AS links,
+              (SELECT COUNT(*) FROM orchestration_v2_coordination_settings) AS coordinationSettings`;
+          const assignments = yield* sql<{ assignment_id: string; status: string }>`
+            SELECT assignment_id, status FROM orchestration_v2_coordination_assignments
+            ORDER BY assignment_id`;
+          return { threads, events, sessions, pullRequest, project, leftovers, assignments };
         }),
+      );
+      assert.deepStrictEqual(
+        kept.assignments,
+        [
+          { assignment_id: "sent", status: "queued" },
+          { assignment_id: "unsent", status: "cancelled" },
+        ],
+        "work never sent is cancelled, so the copy's startup cannot send it",
       );
       assert.deepStrictEqual(
         kept.threads.map((row) => row.thread_id),
@@ -278,6 +305,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
         webhooks: 0,
         transfers: 0,
         links: 0,
+        coordinationSettings: 0,
       });
     }),
   );

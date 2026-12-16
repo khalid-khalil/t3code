@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   ChatImageAttachment,
   CommandId,
+  CoordinationAssignmentId,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   EventId,
@@ -16,13 +17,16 @@ import {
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
+  type OrchestrationV2CoordinationAssignment,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
   type ScheduledTask,
 } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
@@ -32,6 +36,7 @@ import { McpSchema, McpServer } from "effect/ai";
 
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
+import * as CoordinationWorkService from "../../orchestration-v2/CoordinationWorkService.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import {
   OrchestratorCommandRejectedError,
@@ -108,6 +113,8 @@ interface CoreSupportOptions {
   readonly wrapThreads?: (
     real: ThreadManagement.ThreadManagementService["Service"],
   ) => Partial<ThreadManagement.ThreadManagementService["Service"]>;
+  /** Provides the coordination work service the three coordination tools read at build time. */
+  readonly coordinationWork?: CoordinationWorkService.CoordinationWorkServiceShape;
   readonly wrapScheduledTasks?: (
     real: ScheduledTaskService.ScheduledTaskService["Service"],
   ) => Partial<ScheduledTaskService.ScheduledTaskService["Service"]>;
@@ -201,6 +208,9 @@ const layerCoreSupport = (options: CoreSupportOptions = {}) => {
     layerSupport,
     layerThreads,
     layerScheduledTasks,
+    options.coordinationWork === undefined
+      ? Layer.empty
+      : Layer.succeed(CoordinationWorkService.CoordinationWorkService, options.coordinationWork),
     DocumentText.layer.pipe(Layer.provide(layerSupport)),
     FetchHttpClient.layer,
   );
@@ -1127,3 +1137,502 @@ it.effect("only the caller that prepared a pending upload can discard it", () =>
     ),
   );
 });
+
+// Coordination tools: an agent unlinks only its own links, assigns only to threads directly
+// under it, and reads only its own work. The shells below are stubbed, so no projection is seeded.
+const coordinatorId = threadId;
+const childId = ThreadId.make("acme-invoice-parser");
+const siblingId = ThreadId.make("acme-reports");
+const bossId = ThreadId.make("acme-overall-coordinator");
+
+const underCoordinator = (
+  shell: OrchestrationV2ThreadShell,
+  coordinatorThreadId: ThreadId,
+): OrchestrationV2ThreadShell => ({
+  ...shell,
+  coordination: {
+    coordinatorThreadId,
+    setAt: DateTime.makeUnsafe("2026-01-02T00:00:00.000Z"),
+  },
+});
+
+const assignmentRow = (
+  id: string,
+  overrides: Partial<OrchestrationV2CoordinationAssignment> = {},
+): OrchestrationV2CoordinationAssignment => ({
+  id: CoordinationAssignmentId.make(id),
+  coordinatorThreadId: coordinatorId,
+  childThreadId: childId,
+  instructions: "Draft the Acme invoice parser",
+  status: "completed",
+  createdBy: { actor: "agent", threadId: coordinatorId },
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:05:00.000Z",
+  childRunId: null,
+  result: { text: "Parser drafted", truncated: false },
+  completedAt: "2026-01-01T00:05:00.000Z",
+  deliveredAt: null,
+  acknowledgedAt: null,
+  ...overrides,
+});
+
+const coordinationHarness = (input: {
+  readonly shells: ReadonlyArray<OrchestrationV2ThreadShell>;
+  /** The durable record: coordinator to the threads under it. */
+  readonly coordinated?: Readonly<Record<string, ReadonlyArray<ThreadId>>>;
+  readonly assignments?: ReadonlyArray<OrchestrationV2CoordinationAssignment>;
+  readonly wakeOnResult?: boolean;
+  readonly dispatchFails?: boolean;
+}) => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const assigned: Array<
+    Parameters<CoordinationWorkService.CoordinationWorkServiceShape["assign"]>[0]
+  > = [];
+  const acknowledged: Array<ReadonlyArray<CoordinationAssignmentId>> = [];
+  const work: CoordinationWorkService.CoordinationWorkServiceShape = {
+    getWork: () =>
+      Effect.succeed({
+        assignments: input.assignments ?? [],
+        settings: { coordinatorThreadId: coordinatorId, wakeOnResult: input.wakeOnResult ?? false },
+        truncated: false,
+      }),
+    assign: (assignInput) =>
+      Effect.sync(() => {
+        assigned.push(assignInput);
+        return assignmentRow(assignInput.assignmentId, {
+          childThreadId: assignInput.childThreadId,
+          instructions: assignInput.instructions,
+          status: "queued",
+          result: null,
+          completedAt: null,
+        });
+      }),
+    readAssignments: (ids) =>
+      Effect.succeed((input.assignments ?? []).filter((assignment) => ids.includes(assignment.id))),
+    unreadWork: (coordinator, limit) => {
+      const unread = (input.assignments ?? []).filter(
+        (assignment) =>
+          assignment.coordinatorThreadId === coordinator &&
+          assignment.status !== "queued" &&
+          assignment.status !== "running" &&
+          assignment.acknowledgedAt === null,
+      );
+      return Effect.succeed({ assignments: unread.slice(0, limit), total: unread.length });
+    },
+    cancel: () => Effect.succeed([]),
+    setSettings: Effect.succeed,
+    deliverResults: () => Effect.succeed([]),
+    acknowledgeResults: (ids) =>
+      Effect.sync(() => {
+        acknowledged.push(ids);
+        return (input.assignments ?? [])
+          .filter((assignment) => ids.includes(assignment.id))
+          .map((assignment) => ({ ...assignment, acknowledgedAt: "2026-01-01T01:00:00.000Z" }));
+      }),
+  };
+  const wrapThreads: NonNullable<CoreSupportOptions["wrapThreads"]> = () => ({
+    getThreadShell: (id) => Effect.succeed(input.shells.find((shell) => shell.id === id) ?? null),
+    getCoordinatedThreadIds: (coordinator) =>
+      Effect.succeed(input.coordinated?.[coordinator] ?? []),
+    dispatch: (command) =>
+      input.dispatchFails === true
+        ? Effect.fail(
+            new OrchestratorCommandRejectedError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause: "Coordination would nest deeper than 3 levels.",
+            }),
+          )
+        : Effect.sync(() => {
+            dispatched.push(command);
+            return { sequence: dispatched.length, storedEvents: [] };
+          }),
+  });
+  const layer = layerOrchestratorServer({ coordinationWork: work, wrapThreads });
+  const call = (name: string, args: Record<string, unknown>) =>
+    Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      return yield* server
+        .callTool({ name, arguments: args })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    });
+  return { layer, call, dispatched, assigned, acknowledged, work, wrapThreads };
+};
+
+const coordinatorShell = McpToolAccessTestkit.liveThreadShell(coordinatorId);
+const childShell = McpToolAccessTestkit.liveThreadShell(childId, { activeRunId: null });
+
+it.effect("t3_thread_coordinate refuses to link and points the agent to the user", () => {
+  const harness = coordinationHarness({ shells: [coordinatorShell, childShell] });
+  return Effect.gen(function* () {
+    for (const args of [
+      { action: "link", threadId: childId, coordinatorThreadId: coordinatorId },
+      { action: "link", threadId: coordinatorId, coordinatorThreadId: bossId },
+    ]) {
+      const refused = declaredFailure(yield* harness.call("t3_thread_coordinate", args));
+      expect(refused).toMatchObject({ code: "capability_denied" });
+      expect(refused.message).toContain("Coordinate under");
+      expect(refused.message).toContain("`coordinate: true`");
+    }
+    expect(harness.dispatched).toEqual([]);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("t3_thread_coordinate unlinks a thread the caller coordinates, as the agent", () => {
+  const harness = coordinationHarness({
+    shells: [coordinatorShell, underCoordinator(childShell, coordinatorId)],
+    coordinated: { [coordinatorId]: [childId] },
+  });
+  return Effect.gen(function* () {
+    const first = yield* harness.call("t3_thread_coordinate", {
+      action: "unlink",
+      threadId: childId,
+    });
+    expect(first.structuredContent).toEqual({
+      threadId: childId,
+      coordinatorThreadId: null,
+      changed: true,
+    });
+    yield* harness.call("t3_thread_coordinate", { action: "unlink", threadId: childId });
+    expect(harness.dispatched[0]).toMatchObject({
+      type: "thread.coordination.apply",
+      changes: [
+        {
+          threadId: childId,
+          coordinatorThreadId: null,
+          expectedCoordinatorThreadId: coordinatorId,
+        },
+      ],
+      setBy: { actor: "agent", threadId: coordinatorId },
+    });
+    // The same call from the same state is the same command, so a retry replays.
+    expect(harness.dispatched[1]?.commandId).toBe(harness.dispatched[0]?.commandId);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("t3_thread_coordinate unlinks the caller from its own coordinator", () => {
+  const harness = coordinationHarness({
+    shells: [underCoordinator(coordinatorShell, bossId)],
+    coordinated: { [bossId]: [coordinatorId] },
+  });
+  return Effect.gen(function* () {
+    const result = yield* harness.call("t3_thread_coordinate", {
+      action: "unlink",
+      threadId: coordinatorId,
+    });
+    expect(result.structuredContent).toMatchObject({ changed: true });
+    expect(harness.dispatched[0]).toMatchObject({
+      threadId: coordinatorId,
+      changes: [{ coordinatorThreadId: null, expectedCoordinatorThreadId: bossId }],
+    });
+    const wrong = yield* harness.call("t3_thread_coordinate", {
+      action: "unlink",
+      threadId: coordinatorId,
+      coordinatorThreadId: siblingId,
+    });
+    expect(declaredFailure(wrong)).toMatchObject({ code: "invalid_request" });
+    expect(harness.dispatched).toHaveLength(1);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("t3_thread_coordinate leaves another coordinator's thread alone", () => {
+  const harness = coordinationHarness({
+    shells: [
+      coordinatorShell,
+      underCoordinator(childShell, bossId),
+      McpToolAccessTestkit.liveThreadShell(siblingId),
+    ],
+    coordinated: { [bossId]: [childId] },
+  });
+  return Effect.gen(function* () {
+    const refused = yield* harness.call("t3_thread_coordinate", {
+      action: "unlink",
+      threadId: childId,
+    });
+    expect(declaredFailure(refused)).toMatchObject({ code: "capability_denied" });
+    const loose = yield* harness.call("t3_thread_coordinate", {
+      action: "unlink",
+      threadId: siblingId,
+    });
+    expect(loose.structuredContent).toEqual({
+      threadId: siblingId,
+      coordinatorThreadId: null,
+      changed: false,
+    });
+    expect(harness.dispatched).toEqual([]);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("coordination tools refuse a linked environment target", () => {
+  const harness = coordinationHarness({
+    shells: [coordinatorShell, underCoordinator(childShell, coordinatorId)],
+    coordinated: { [coordinatorId]: [childId] },
+  });
+  return Effect.gen(function* () {
+    const calls = [
+      ["t3_thread_coordinate", { action: "unlink", threadId: childId }],
+      ["t3_coordination_assign", { threadId: childId, instructions: "Write the parser" }],
+      ["t3_coordination_results", { action: "list" }],
+    ] as const;
+    for (const [name, args] of calls) {
+      const refused = yield* harness.call(name, { ...args, environmentId: "environment-remote" });
+      expect(declaredFailure(refused)).toMatchObject({ code: "invalid_request" });
+      expect(declaredFailure(refused).message).toContain("one environment");
+    }
+    expect(harness.dispatched).toEqual([]);
+    expect(harness.assigned).toEqual([]);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("t3_coordination_assign assigns to a direct child and retries by assignment id", () => {
+  const harness = coordinationHarness({
+    shells: [coordinatorShell, underCoordinator(childShell, coordinatorId)],
+    coordinated: { [coordinatorId]: [childId] },
+  });
+  return Effect.gen(function* () {
+    const args = {
+      threadId: childId,
+      instructions: "Draft the Acme invoice parser",
+      assignmentId: "acme-parser-1",
+    };
+    const first = yield* harness.call("t3_coordination_assign", args);
+    expect(first.structuredContent).toMatchObject({
+      assignment: {
+        assignmentId: "acme-parser-1",
+        role: "coordinator",
+        childThreadId: childId,
+        status: "queued",
+        unread: false,
+      },
+    });
+    yield* harness.call("t3_coordination_assign", args);
+    expect(harness.assigned).toHaveLength(2);
+    expect(harness.assigned[1]).toEqual(harness.assigned[0]);
+    expect(harness.assigned[0]).toMatchObject({
+      assignmentId: "acme-parser-1",
+      coordinatorThreadId: coordinatorId,
+      childThreadId: childId,
+      createdBy: { actor: "agent", threadId: coordinatorId },
+    });
+    // With no id, each call is its own assignment.
+    const { assignmentId: _retryKey, ...unkeyed } = args;
+    yield* harness.call("t3_coordination_assign", unkeyed);
+    yield* harness.call("t3_coordination_assign", unkeyed);
+    expect(new Set(harness.assigned.slice(2).map((entry) => entry.assignmentId)).size).toBe(2);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("t3_coordination_assign refuses a thread that is not directly under the caller", () => {
+  const harness = coordinationHarness({
+    shells: [
+      coordinatorShell,
+      underCoordinator(childShell, bossId),
+      McpToolAccessTestkit.liveThreadShell(siblingId, { activeRunId: null }),
+    ],
+    coordinated: { [bossId]: [childId] },
+  });
+  return Effect.gen(function* () {
+    for (const [target, code] of [
+      [childId, "capability_denied"],
+      [siblingId, "capability_denied"],
+      [coordinatorId, "invalid_request"],
+    ] as const) {
+      const refused = yield* harness.call("t3_coordination_assign", {
+        threadId: target,
+        instructions: "Write the parser",
+      });
+      expect(declaredFailure(refused)).toMatchObject({ code });
+    }
+    expect(harness.assigned).toEqual([]);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("t3_coordination_assign holds the child to the limits of t3_thread_send", () => {
+  const harness = coordinationHarness({
+    shells: [
+      McpToolAccessTestkit.liveThreadShell(coordinatorId, { runtimeMode: "approval-required" }),
+      underCoordinator(
+        McpToolAccessTestkit.liveThreadShell(childId, {
+          runtimeMode: "full-access",
+          activeRunId: null,
+        }),
+        coordinatorId,
+      ),
+    ],
+    coordinated: { [coordinatorId]: [childId] },
+  });
+  return Effect.gen(function* () {
+    const refused = yield* harness.call("t3_coordination_assign", {
+      threadId: childId,
+      instructions: "Write the parser",
+    });
+    expect(declaredFailure(refused)).toMatchObject({ code: "runtime_mode_escalation_denied" });
+    expect(harness.assigned).toEqual([]);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect(
+  "t3_coordination_results lists only the caller's work and acknowledges only its own",
+  () => {
+    const unreadMine = assignmentRow("unread-mine");
+    const readMine = assignmentRow("read-mine", { acknowledgedAt: "2026-01-01T00:10:00.000Z" });
+    const running = assignmentRow("running-mine", {
+      status: "running",
+      result: null,
+      completedAt: null,
+    });
+    const givenToMe = assignmentRow("given-to-me", {
+      coordinatorThreadId: bossId,
+      childThreadId: coordinatorId,
+    });
+    const stranger = assignmentRow("stranger", {
+      coordinatorThreadId: bossId,
+      childThreadId: siblingId,
+    });
+    const harness = coordinationHarness({
+      shells: [coordinatorShell],
+      assignments: [unreadMine, readMine, running, givenToMe, stranger],
+      wakeOnResult: true,
+    });
+    return Effect.gen(function* () {
+      const all = yield* harness.call("t3_coordination_results", { action: "list" });
+      expect(
+        (
+          all.structuredContent as {
+            assignments: ReadonlyArray<{ assignmentId: string; role: string; unread: boolean }>;
+          }
+        ).assignments.map((item) => [item.assignmentId, item.role, item.unread]),
+      ).toEqual([
+        ["unread-mine", "coordinator", true],
+        ["read-mine", "coordinator", false],
+        ["running-mine", "coordinator", false],
+        ["given-to-me", "child", false],
+      ]);
+      expect(all.structuredContent).toMatchObject({
+        total: 4,
+        truncated: false,
+        wakeOnResult: true,
+      });
+      const unread = yield* harness.call("t3_coordination_results", {
+        action: "list",
+        unreadOnly: true,
+      });
+      expect(
+        (
+          unread.structuredContent as { assignments: ReadonlyArray<{ assignmentId: string }> }
+        ).assignments.map((item) => item.assignmentId),
+      ).toEqual(["unread-mine"]);
+      const limited = yield* harness.call("t3_coordination_results", { action: "list", limit: 1 });
+      expect(limited.structuredContent).toMatchObject({ total: 4, truncated: true });
+
+      for (const ids of [
+        ["given-to-me"],
+        ["running-mine"],
+        ["stranger"],
+        ["unread-mine", "stranger"],
+      ]) {
+        const refused = yield* harness.call("t3_coordination_results", {
+          action: "acknowledge",
+          assignmentIds: ids,
+        });
+        expect(declaredFailure(refused)).toMatchObject({ code: "invalid_request" });
+      }
+      const missing = yield* harness.call("t3_coordination_results", { action: "acknowledge" });
+      expect(declaredFailure(missing)).toMatchObject({ code: "invalid_request" });
+      expect(harness.acknowledged).toEqual([]);
+
+      const done = yield* harness.call("t3_coordination_results", {
+        action: "acknowledge",
+        assignmentIds: ["unread-mine"],
+      });
+      expect(harness.acknowledged).toEqual([["unread-mine"]]);
+      expect(done.structuredContent).toMatchObject({
+        action: "acknowledge",
+        assignments: [{ assignmentId: "unread-mine", unread: false }],
+      });
+    }).pipe(Effect.provide(harness.layer));
+  },
+);
+
+it.effect("t3_coordination_assign refuses an archived child", () => {
+  const harness = coordinationHarness({
+    shells: [
+      coordinatorShell,
+      underCoordinator(
+        { ...childShell, archivedAt: DateTime.makeUnsafe("2026-01-03T00:00:00.000Z") },
+        coordinatorId,
+      ),
+    ],
+    coordinated: { [coordinatorId]: [childId] },
+  });
+  return Effect.gen(function* () {
+    const refused = yield* harness.call("t3_coordination_assign", {
+      threadId: childId,
+      instructions: "Write the parser",
+    });
+    expect(declaredFailure(refused)).toMatchObject({ code: "thread_not_sendable" });
+    expect(declaredFailure(refused).message).toContain("archived");
+    expect(harness.assigned).toEqual([]);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("t3_coordination_results reads ids and unread counts past the work window", () => {
+  const many = Array.from({ length: 250 }, (_, index) =>
+    assignmentRow(`bulk-${String(index).padStart(3, "0")}`),
+  );
+  const window = many.slice(0, 200);
+  const harness = coordinationHarness({
+    shells: [coordinatorShell],
+    assignments: many,
+  });
+  // `getWork` only ever shows the newest 200; the rest must come from the id and unread reads.
+  const windowed = {
+    ...harness.work,
+    getWork: () =>
+      Effect.succeed({
+        assignments: window,
+        settings: { coordinatorThreadId: coordinatorId, wakeOnResult: false },
+        truncated: true,
+      }),
+  };
+  const layer = layerOrchestratorServer({
+    coordinationWork: windowed,
+    wrapThreads: harness.wrapThreads,
+  });
+  return Effect.gen(function* () {
+    const unread = yield* harness.call("t3_coordination_results", {
+      action: "list",
+      unreadOnly: true,
+      limit: 5,
+    });
+    expect(unread.structuredContent).toMatchObject({ total: 250, truncated: true });
+    const late = yield* harness.call("t3_coordination_results", {
+      action: "acknowledge",
+      assignmentIds: ["bulk-249"],
+    });
+    expect(late.structuredContent).toMatchObject({
+      assignments: [{ assignmentId: "bulk-249", unread: false }],
+    });
+    expect(harness.acknowledged).toEqual([["bulk-249"]]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("the coordination tools say so when the server has no coordination work", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const result = yield* server
+      .callTool({ name: "t3_coordination_results", arguments: { action: "list" } })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    expect(declaredFailure(result)).toMatchObject({ code: "orchestration_error" });
+  }).pipe(
+    Effect.provide(
+      layerOrchestratorServer({ seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)] }),
+    ),
+  ),
+);

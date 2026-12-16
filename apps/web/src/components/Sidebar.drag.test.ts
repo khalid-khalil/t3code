@@ -457,6 +457,73 @@ describe("sidebar drag projection", () => {
     expect(["a", "g1", "g2"].map((id) => lifted.get(id)?.y)).toEqual([111, -83, -83]);
   });
 
+  it("moves a parent with its nested rows and drops past the block over a nested row", () => {
+    const nested = (key: string): SidebarListItem => ({
+      kind: "thread",
+      key,
+      section: "active",
+      nestedUnder: "p",
+    });
+    const items: SidebarListItem[] = [
+      pinnedHeader,
+      divider,
+      thread("x", "active"),
+      thread("p", "active"),
+      nested("c1"),
+      nested("c2"),
+      thread("b", "active"),
+      settledHeader,
+      marker("settled-placeholder"),
+    ];
+    const input = { items, settledOrder: [], settledExpanded: true };
+    // Over the first nested row, the card still lands after the whole block.
+    const past = preview(input, "x", "c1");
+    expect(["p", "c1", "c2", "b"].map((id) => past.get(id)?.y)).toEqual([-83, -83, -83, 0]);
+    // The parent carries both nested rows below the next card.
+    const carried = preview(input, "p", "b");
+    expect(["x", "c1", "c2", "b"].map((id) => carried.get(id)?.y)).toEqual([0, 83, 83, -249]);
+  });
+
+  it("leaves nested rows in place when their parent moves to another section", () => {
+    const items: SidebarListItem[] = [
+      pinnedHeader,
+      thread("q", "pinned"),
+      divider,
+      thread("p", "active"),
+      { kind: "thread", key: "c", section: "active", nestedUnder: "p" },
+      thread("b", "active"),
+      settledHeader,
+      marker("settled-placeholder"),
+    ];
+    const moved = preview({ items, settledOrder: [], settledExpanded: true }, "p", "q");
+    // Only the card goes up into Pinned; its nested row closes the gap it leaves in Active.
+    expect(["q", "c", "b"].map((id) => moved.get(id)?.y)).toEqual([83, 0, 0]);
+  });
+
+  it("keeps an open settled shelf still when its order lists nested rows under their parent", () => {
+    const items: SidebarListItem[] = [
+      pinnedHeader,
+      divider,
+      thread("a1", "active"),
+      thread("a2", "active"),
+      settledHeader,
+      marker("settled-placeholder"),
+      thread("s-parent", "settled"),
+      { kind: "thread", key: "s-child", section: "settled", nestedUnder: "s-parent" },
+      thread("s-other", "settled"),
+    ];
+    const ids = ["s-parent", "s-child", "s-other"];
+    const nested = preview({ items, settledOrder: ids, settledExpanded: true }, "a1", "a2");
+    expect(ids.map((id) => nested.get(id)?.y)).toEqual([0, 0, 0]);
+    // The sorted order without nesting would move the shelf's rows mid-drag.
+    const sorted = preview(
+      { items, settledOrder: ["s-parent", "s-other", "s-child"], settledExpanded: true },
+      "a1",
+      "a2",
+    );
+    expect(ids.some((id) => sorted.get(id)?.y !== 0)).toBe(true);
+  });
+
   // regression: #52953 a group drag counted an empty shelf's hint and lifted the bottom shelves
   it("keeps bottom-pinned shelves in place while a group moves", () => {
     const items: SidebarListItem[] = [

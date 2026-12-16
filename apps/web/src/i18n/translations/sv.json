@@ -7854,6 +7854,7 @@
   ],
   "fda0450ccea561e4": "Det här rensar konversationshistoriken för de här trådarna permanent.",
   "2f1902bea5d4da3c": "Det gick inte att ta bort trådarna",
+  "9543b8f7f70f2bdc": "Koordineringen stoppad",
   "d8110806b37e275e": "Kunde inte skapa tråd",
   "d83ad0e030e11756": "Projektet skapades",
   "34a59f5a86403a52": "Kunde inte göra om tråden till ett projekt",
@@ -8319,7 +8320,11 @@
           [
             "term",
             "select",
-            { "cr": "ändringsbegäran", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "ändringsbegäran",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8328,7 +8333,11 @@
           [
             "term",
             "select",
-            { "cr": "ändringsbegäranden", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "ändringsbegäranden",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8595,6 +8604,9 @@
   "37217296b2d03faf": "Flytta till projekt…",
   "73b1134b02efda15": "Fortsätt på en annan dator…",
   "be9c6f9e4e9bd781": "Gör om till projekt",
+  "853cafd56c3485dc": "Visa under… (den här enheten)",
+  "ec2be878a2a6357b": "Visa på översta nivån",
+  "ea0f55d24c4620cf": "Återställ placering",
   "662e3aee2fab6995": "Beteende för automatisk markering som klar",
   "b342eb56e62beedd": "Följ inställningarna",
   "8f769eaef1b7d7e8": "Aldrig",
@@ -10467,6 +10479,9 @@
   "0e88ab9f5175886c": [["item"], " släpptes vid ", ["target"], "."],
   "01c4c228140e4c4d": ["Flytta ", ["name"]],
   "3ed9c97f8d57c3ee": "Tråddetaljer",
+  "b8cac8f6837f6c48": "Fördelning",
+  "4663ac5032e062ab": "Claude har inte rapporterat vad som fyller sessionens kontext än. Den svarar medan sessionen är öppen.",
+  "f338c37346fa29aa": [["provider"], " rapporterar inte vad som fyller dess kontext."],
   "43c5fbd02c6f330a": "Visa mindre",
   "28d123ab4d64cf98": [
     "Visa ",
@@ -10476,6 +10491,42 @@
     },
     " till"
   ],
+  "df31314745d41230": "Koordineringen ändrades inte",
+  "8ccd591b1f23a1b8": "Koordineringsändringen ångrades",
+  "b462039a1e2ea83d": "Resultatet skickades till koordinatorn",
+  "92f8d468850828dd": "Resultatet skickades inte",
+  "950f513ac78b5e2e": "Resultatet markerades inte som läst",
+  "481dc907b6d44adf": "Uppgiften avbröts inte",
+  "08372bfbfc6bdc0b": "Inställningen sparades inte",
+  "f94519fd78d083d2": "Ändra…",
+  "54b133bcd69da7ad": ["Länkad av dig ", ["when"]],
+  "a6b689215476ba99": ["Länkad av en agent ", ["when"]],
+  "de8c7f815f87ec4f": ["Länkad av agenten ", ["title"], " ", ["when"]],
+  "968061b7f0ef1da1": ["Koordinering · ", ["count"], " nya"],
+  "dc7a4e66f1716fa4": "Koordinering",
+  "55508447959290d0": ["Koordineringen kunde inte läsas in. ", ["reason"]],
+  "22e18a62399d020f": "Koordinator",
+  "5d0731f2eb87f76a": "Koordineringskedja",
+  "93634c1ac8305950": "En annan tråd",
+  "e54d8bccd1678810": "En annan tråd, inte tillgänglig",
+  "75cab28b162da3e8": ["Koordineras av ", ["title"]],
+  "6149784c6bed8764": "Koordineras av en annan tråd",
+  "58858cb74fe0bb3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Koordinerar ", ["count"], " tråd"],
+        "other": ["Koordinerar ", ["count"], " trådar"]
+      }
+    ]
+  ],
+  "6a7d1a27a646c0d1": ["Placerad under ", ["title"], " på den här enheten"],
+  "d1b551cab1c69029": "Koordinera under…",
+  "828ab347962895de": "Stoppa koordineringen",
+  "f18627256a900579": "Koordinerade trådar",
+  "14553b1ed5d29e15": [["count"], " pågående"],
+  "0475363ab0dea4b0": "Ny",
   "35e3215e8ad8e268": ["Ärende ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -10493,6 +10544,9 @@
   "6db1a671fe0d556c": "Datorns belastning",
   "a249c54a2e2de3b4": "Processor",
   "15166c1be00d83be": "Inte tillgänglig",
+  "514fb0e3d09c5d69": ["Inaktuell uppskattning från ", ["time"]],
+  "2c99eb7d7627c440": ["Uppskattat av Claude Code kl. ", ["time"]],
+  "ab7bc0bfae8b165f": "Kontextfördelning uppskattad av Claude Code",
   "9086c514bf648d6b": [
     [
       "count",
@@ -10658,6 +10712,32 @@
   ],
   "159ddd0d146a0f22": "Bevakar: agenten vaknar när kontrollerna är klara, någon kommenterar eller grenen får konflikter. Klicka för att sluta.",
   "1cbc8b5db51b4c77": "Merga",
+  "746f47c3588e9f3a": "Okänd leverantör",
+  "120e4422fb42a3e9": "Den här leverantören",
+  "bc1d995674a0d192": "Försöker återuppta",
+  "cfe19ada5b4ba934": "Ny session med sammanfattning",
+  "bec0ce02dbe320ab": "Börjar om från början",
+  "4487a1165823ae73": "Leverantören är inte tillgänglig",
+  "1e0fe338f70056cc": "Sessionen avslutad",
+  "a5bbe5508e7b11a9": "Kanske inte återupptas",
+  "e4b128b84298b7fc": "Ingen session än",
+  "8885656838742a3e": "Enligt T3:s uppgifter finns en leverantörssession som nästa meddelande kan återuppta. T3 har inte kontrollerat att leverantören fortfarande har den.",
+  "cd73c8534f3a0337": "Nästa meddelande startar en ny leverantörssession och ger den en sammanfattning av den här.",
+  "a8c3641d2ee2ecdf": "/clear är aktiverat: nästa meddelande börjar utan den tidigare konversationen.",
+  "4deb925760f39e5f": [
+    ["provider"],
+    " är inaktiverad eller inte tillgänglig, så sessionen kan inte återupptas förrän den är tillbaka."
+  ],
+  "3051889519ba70ec": "Leverantörssessionen stängdes. Nästa meddelande startar en ny.",
+  "4f9c70703a4ed4d7": "Leverantörssessionen avslutades senast med ett fel. Om den återupptas avgörs när nästa omgång startar.",
+  "43513ab36d9a3b17": "Ingen leverantörssession har startat för den här tråden än.",
+  "24f629a93672a30b": "Ingen omgång än",
+  "525ec0d650c9b405": ["Troligen varm till ungefär ", ["time"]],
+  "1fd881edbf4baf6f": ["Delvis varm till ungefär ", ["time"]],
+  "b3dbe79160fe236e": ["Går ut runt ", ["time"]],
+  "3cf7aae93940c0b5": "Troligen utgången",
+  "bccf6145d00a9195": "Används inte av nästa meddelande",
+  "1853dd60f06f1a58": "Gäller inte: ny modell",
   "9f6da3c4955bdd3a": "Inte påbörjad",
   "8e87a705b94895b2": "Pågår",
   "923f23c203c37117": "Uppgifter",
@@ -10820,6 +10900,10 @@
   "649cf2b56d20bc6c": "Repon visas här när den här tråden ändrar dem.",
   "712008dc3d24f18f": "Den här tråden har inga repo-worktrees än.",
   "97979066245a093e": ["Visa ", ["count"], " till"],
+  "04da0efe13a35749": ["Uppgifter · ", ["count"], " olästa"],
+  "53f9c8e2d790a3a5": "Uppgifter",
+  "ef8de3b2589b23d5": "Endast de senaste uppgifterna visas.",
+  "263b9c6c5d263394": "Stoppa koordineringen",
   "04abeda4a56d909d": "Andra repon...",
   "320889a026aa8c2a": ["Lägger till en worktree av ", ["name"], "..."],
   "e89974d6fdbe5552": "Ta bort från den här tråden",
@@ -10936,6 +11020,7 @@
   "e294915783acc627": "Verktygsanropet misslyckades",
   "8ecb601325fea12b": ["Öppna ", ["title"]],
   "bbe34284050132a0": "Öppna skapad tråd",
+  "865bf16c4c493a14": "Öppna koordinerad tråd",
   "8fb2556815ae2a75": "Öppna subagenttråd",
   "d75cf9ecf4f0be12": [
     {
@@ -11312,7 +11397,10 @@
   "aa3c0b142e86e0b7": "Ändringar",
   "89b47ad6c14843e3": "Servrar",
   "bc3eb65b3b8e1dd9": "Härkomst",
+  "e475b278332fb3f1": "Koordinering",
+  "c68423e65a0a85b7": "Utdata",
   "ae019410a77801db": "Agentuppgifter",
+  "422d5f68437d8035": "Session",
   "8adb8d5bf0dd8021": "Datorns belastning",
   "65ffeb57c792abf4": "Härkomst och sidochattar",
   "be81ceabbb653b72": ["Redigerar ", ["label"]],
@@ -12101,6 +12189,17 @@
   "a7f7db481296601d": "Installerade",
   "010a240f0d18e933": "Versionerna har inte kontrollerats.",
   "ba30007427030d21": "Ingen",
+  "43f48f300a69c922": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bakgrundsuppgift rapporterar i nästa omgång."],
+        "other": [["count"], " bakgrundsuppgifter rapporterar i nästa omgång."]
+      }
+    ]
+  ],
+  "7ccc7f7b29d2b8a3": "Inga bakgrundsuppgifter körs.",
   "4c34950054e6bfaf": "Gråskala",
   "4616108b82f69568": "Röd/grön (protanopi)",
   "1d1ad81fc523bcc6": "Grön/röd (deuteranopi)",
@@ -12152,6 +12251,21 @@
   "b4a42c255cfd77b7": "Aviseringstext",
   "e17631514b1249e7": "Skicka",
   "abf353ad9fc0ef97": "Okänd",
+  "7092c869d17314a7": [["percent"], "% träffar i senaste omgången"],
+  "86a6975200a5ecd3": "Uppskattat från cachens livslängd som den senaste begäran rapporterade, räknat från när svaret började, så den faktiska utgången sker lite tidigare. Inte kontrollerat med leverantören.",
+  "7ea33bdb2ab73796": "Nästa meddelande går till en ny leverantörssession, som börjar utan den här cachen.",
+  "abbe871633ea840d": "Nästa meddelande använder en annan modell, som inte kan läsa den här modellens cache.",
+  "22de4efd1389c6bd": "Den senaste begäran skrev ingen ny cachepost, så ingen livslängd rapporterades. Att läsa cachen förnyar den, men T3 kan inte avgöra hur länge.",
+  "0f8b957cb48a49a9": [
+    ["provider"],
+    " rapporterar cacheträffar, inte hur länge den behåller en cache."
+  ],
+  "d576013a3e7faad3": [
+    "Verktygsdefinitioner cachas i 5 minuter, sedan är bara resten av prompten cachad, till ungefär ",
+    ["time"],
+    "."
+  ],
+  "7bdbf6671e6d62b8": "Verktygsdefinitionerna cachades i 5 minuter och har gått ut. Resten av prompten kan fortfarande vara cachad.",
   "0765135698602fa1": "Latitud",
   "36a71e4aa21e0b7a": "Longitud",
   "90487122b9954f87": "Platsförval",
@@ -13525,7 +13639,17 @@
   "ec4bf0bce12d6b9c": "Länkar...",
   "3e42814d5a07cf27": "Länka",
   "2fa87a620c5db1e0": "Länka pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " vill merga in i ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " vill merga in i ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Kunde inte spara underhållaråtkomst",
   "0132728080519974": [
     "Kunde inte kopiera länken till ",
@@ -15176,7 +15300,14 @@
   "90084d8fffa782d8": "Länkad av dig",
   "d7ed527e069220cf": "Skapad från den här tråden",
   "8f6d43742110dd63": "Länkad av agenten",
-  "a3d03da7c8b9912e": ["länkad", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "länkad",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Hittad i stacken",
   "edd5611a96a67013": "Avfärdad",
   "3d6039f3e56f6448": "Väntar på värdens status",
@@ -15208,10 +15339,24 @@
   "5f029a6440de2840": "Länkade objekt är inte tillgängliga",
   "f4c3f09d10b451b3": "Trådens miljö är inte tillgänglig.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " länkad"], "other": [["count"], " länkade"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " länkad"],
+        "other": [["count"], " länkade"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " öppen"], "other": [["count"], " öppna"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " öppen"],
+        "other": [["count"], " öppna"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Bevakar: agenten vaknar när kontrollerna är klara, någon kommenterar eller grenen får konflikter",
   "15a560968264b0ed": "Öppna",
@@ -15889,7 +16034,16 @@
   "e05df18a60c4310e": "Delad policy",
   "1a242d5421628927": "Styr om bakgrundsarbete får köras efter att ett prenumererat intervall har utlösts.",
   "77fdf9a4e5c0285d": "Uppdatera status för fjärrgrenar i bakgrunden.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "sekund", "other": "sekunder" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "sekund",
+        "other": "sekunder"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall för leverantörshälsa",
   "bae66b38e31db722": "Uppdatera leverantörernas tillgänglighet, versioner och autentiseringsstatus. Uppdateringar av modellkatalogen följer leverantörens uppdateringskontroller.",
   "4105164e21ea3baf": "Strömövervakning av värd",
@@ -17836,6 +17990,7 @@
   "6d08f0285e2bbf34": "Lägg till mapp",
   "b7820a37d8ff1918": "Repon i den här mappen ingår i projektet så snart de finns där. Lägg till en mapp för att ta med ett från en annan plats.",
   "111a44209dc6e701": "Ta bort",
+  "449fd7f3be0cec54": "Tilldela uppgift…",
   "daafb41c2b3c066f": "I arbetsytefilen",
   "2c5c798252f91fdc": "Lägg till",
   "7e4d1ce9725c2327": "Spåra ett repo eller en mapp var som helst på projektets dator.",
@@ -18373,6 +18528,40 @@
   "8d60a0a27c146cab": "Inaktiv",
   "2cca418a60f63106": "Aktiv",
   "e55b6868eba798d4": "Session",
+  "9748879122572bcc": "Återupptagning",
+  "ef2a40101aaca75f": "Prompt-cache",
+  "1e376e401c003674": ["Senaste omgången läste ", ["percent"], "% av sina indata från cachen."],
+  "7660a668ac953dd8": "Leverantörerna erbjuder inget sätt att hålla en cache varm utan att skicka en omgång.",
+  "e05c0a82dfbc26f2": "Token",
+  "48dac8c3a249d8b8": [["count"], " token över trådens leverantörsomgångar"],
+  "7b886f2a7301dcf0": ["Indata: ", ["count"]],
+  "88952d77c5e2ac49": ["Cacheläsningar: ", ["count"]],
+  "4127148813794b6a": ["Cacheskrivningar: ", ["count"]],
+  "77788154c2358e18": ["Utdata: ", ["count"], ", ", ["reasoning"], " resonemang"],
+  "0a632e1e038aa79d": ["Utdata: ", ["count"]],
+  "cc6a8fc4f6f7c5ce": ["Subagenter och komprimering: ", ["count"]],
+  "85085a45ba1a5b86": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " omgång rapporterade bara delvis användning, så summan är ett minimum."
+        ],
+        "other": [
+          ["count"],
+          " omgångar rapporterade bara delvis användning, så summan är ett minimum."
+        ]
+      }
+    ]
+  ],
+  "88115a8da0bbd620": "Delegerade uppgifter räknas i sina egna trådar.",
+  "1fc8392dd073676d": "API-motsvarighet",
+  "2617c162c48694c2": ["API-motsvarighet, ", ["provider"]],
+  "06c23b47564ff401": "Uppsk. kostnad",
+  "e246e4cd768107f8": ["Uppsk. kostnad, ", ["provider"]],
+  "5b94ee79cfc2f548": "…",
   "b0e31fd17b86d6cb": "Vilande",
   "9119efe941b9fc8c": "Låst",
   "70088606cb5fb2ec": "Upplåst",
@@ -18607,6 +18796,7 @@
   "1c4e8f979f5fe1f0": "Lyssnar",
   "9eef6c4b1c023fee": ["Aktivera ", ["title"]],
   "8e922e5211799412": ["Åtgärder för ", ["title"]],
+  "44c264761a6fe354": ["Endast de ", ["count"], " senast aktiva koordinerade trådarna visas."],
   "8b56e0605e19e3dc": "Schemalagd körning",
   "f0d49fad92e40d2e": "Prompt som skickades till agenten",
   "bb1b44f68d7576b1": "Körningen schemaläggs när fönstret stängs; ingen körning har startat än.",
@@ -18643,6 +18833,14 @@
   "1a1bbef01a4c2aaf": "Mål",
   "5c4e7c23312b0d86": "Måltråd",
   "8b479a8cc85ec5d8": "Sök trådar",
+  "d20da971fb713edd": "Sök efter tråd eller projekt",
+  "d894cde1498c46ea": "Koordinatorer",
+  "fbee426040e2ffd7": "Koordinera under…",
+  "414812051fc842dc": "Koordinatorn kan se den här trådens status, tilldela den uppgifter och ta emot dess resultat. Den får ingen extra åtkomst.",
+  "7fe6174528517fe2": "Ingen tråd kan leda den här.",
+  "3d9b354325f8f174": "Inga trådar matchar.",
+  "a806a4f2256cc549": "Tråden du valde matchar inte sökningen. Rensa sökningen för att använda den.",
+  "ecc1acfa4377221d": "Koordinera",
   "93b04434101c9bf1": "Sök bland alla trådar...",
   "541e21fa1e96b792": "Den schemalagda uppgiften är ofullständig",
   "e27927a14d0cbb8a": "Lägg till en titel, prompt, ett projekt och en modell.",
@@ -22007,6 +22205,28 @@
   "2bebb2c9c65ced7b": "T3 Code kan inte visa gränser för ChatGPT-anslutningar. Visa din användning i ChatGPT eller använd en prenumerationsinloggning i Codex CLI för att se gränserna här.",
   "d57eef71f53204b9": "Kostnad",
   "794c799ae95f95cd": "Utan pris",
+  "c947d7d795dc4962": "Ingen faktura. Ditt abonnemang täcker de här förfrågningarna.",
+  "a852710b37694f6f": "En lägsta uppskattning till listpris, ingen faktura.",
+  "3887b3b12d467fe5": [
+    "Ingen faktura. Användningen av ",
+    ["provider"],
+    " täcks av ditt abonnemang. Det här är det minsta samma token skulle kosta till API-listpris."
+  ],
+  "55940517901a8fe8": [
+    "Det minsta som användningen av ",
+    ["provider"],
+    " skulle kosta till API-listpris. Det du betalar är din leverantörs faktura."
+  ],
+  "f82077359c92c0e4": [
+    "Det minsta som användningen av ",
+    ["provider"],
+    " skulle kosta till API-listpris. T3 vet inte hur den här inloggningen faktureras."
+  ],
+  "e7f0fabac8aeca6a": "Inget sparat pris för de här modellerna. Öppna Användning för att läsa in priser.",
+  "76418a9e7f8c323b": [["count"], " token kunde inte prissättas och är utelämnade."],
+  "4c81d7518ae94421": "Ett minimum: tillägg för lång kontext och prioritet är utelämnade, och varje cacheskrivning prissätts med 5-minuterstaxan.",
+  "15d8d7fd143ce261": ["Priser sparade: ", ["date"], "."],
+  "44bfdd02a7acc42e": "Bakgrund",
   "f22f04439026c7a9": "Token",
   "ccc3d1ee721610e0": "Per 1 M token",
   "d2ab31a194e6bdba": "Cacheträff",
@@ -22420,6 +22640,9 @@
   "b64bad46b0393fcc": "läs körningen",
   "8779da9f65deb1b4": "filtrera",
   "115c69de3202f664": "Öppna",
+  "3cd6fc461b6d28f1": "Väck den här tråden när ett resultat kommer",
+  "cc2b76d414d1d099": "Av: resultaten väntar här och i koordineringsverktygen. På: varje resultat skickas som ett meddelande, och en upptagen tråd får det efter sin aktuella omgång.",
+  "91a2b75d2ecaee0f": "Med koordinering kan en tråd hålla koll på andra och skicka uppgifter till dem. Placera den här tråden under en koordinator, eller välj Koordinera under… i en tråds meny för att placera en annan tråd under den. En länk ger aldrig en tråd åtkomst till en annan tråds filer eller verktyg.",
   "a7cada74ffde72c4": [
     [
       "count",
@@ -22659,6 +22882,55 @@
   "819c3ca502415a0b": "Den lokala miljön är inaktiverad.",
   "79183ccad52902e4": "Terminalinmatning",
   "44d5235a44eca3e1": "Terminalens rullningshistorik",
+  "fd43fa1e4fcb7dd9": "Den tråden ligger inte längre direkt under den här koordinatorn. Uppdatera och försök igen.",
+  "87d5c463ae04f8b0": "Uppgiften skickades inte. Kontrollera anslutningen och försök igen.",
+  "fc154a9327c7c0aa": "Tråden avvisade uppgiften. Kontrollera dess inställningar och försök igen.",
+  "1cd4da0aaf878629": [
+    ["title"],
+    " skickar de här instruktionerna till tråden du väljer. Trådens slutliga svar kommer tillbaka som resultatet. Ingen av trådarna får åtkomst till den andra."
+  ],
+  "4e05d813f70ab25c": "Den tråden ligger inte längre direkt under den här koordinatorn. Stäng detta och välj en annan tråd.",
+  "dd31d135d000310a": ["Skickar till ", ["title"]],
+  "cfe701bfb53622fa": "Beskriv vad som ska göras och hur ett bra resultat ser ut.",
+  "854e2dec6a312278": ["Instruktionerna är ", ["length"], " tecken. Gränsen är ", ["max"], "."],
+  "585aa07303f8d01f": ["Upp till ", ["max"], " tecken."],
+  "3c1b66a2c683daa3": "Skicka",
+  "974a04ffb0b75168": "Tilldela uppgift",
+  "56a6cea252256bc1": "Skicka till",
+  "d4b3fe97dd0501a8": "Instruktioner",
+  "5c592e35fadf7c09": "en annan tråd",
+  "2d342b12a8d36f3f": ["Till ", ["title"]],
+  "c9df08728253b5a8": ["Från ", ["title"]],
+  "8bcb2174415df170": "Resultat",
+  "91129eae4b4e5453": "Resultatet kortades. Hela svaret finns i tråden.",
+  "955bc6cad21b056a": "Avbröts innan den startade.",
+  "af7a7de2d3f10dff": "Trådens körning avbröts.",
+  "0b3fb813370da429": "Resultatet kommer tillbaka hit när uppgiften är klar.",
+  "32a073a8adcd0d20": "Resultatet har inte skickats till koordinatorn.",
+  "83c62324698dd3be": ["Skickades till koordinatorn ", ["when"], "."],
+  "308dd63aed1c3740": "Markerad som läst.",
+  "a1643f381aed9651": "Visa hela texten",
+  "be9ed39d6362db57": "Koordineringsuppgifter",
+  "30c63cadd5703cdb": "Skicka resultatet till koordinatorn",
+  "661d217e254bf7b9": "Markera som läst",
+  "1466df2c5a758e50": "Stoppa tråden för att avbryta pågående uppgift",
+  "d0c5ee9495f65e6f": "I kö",
+  "638f1b4ffe5821a1": "Pågår",
+  "826402046f290ebf": "Klar",
+  "886ed4fe3d654fc6": "Misslyckad",
+  "c7385b831e124c4d": "Avbruten",
+  "482bdbaefb0fca70": "Avbruten",
+  "1906b580fc086ade": "Ansluter",
+  "3141f3f95751ddcc": "Återansluter",
+  "a16df4c66580e3f6": "Offline",
+  "f6a43bc42835c997": "Behöver godkännande",
+  "e43506eb6b18bd46": "Behöver svar",
+  "9b287a850d173311": "Behöver åtgärd",
+  "e4a29d3b2438e3d2": "Har en begäran",
+  "d62427548b0fb923": "Förbereder",
+  "7742cb5e4128eb27": "Gränsen nådd",
+  "6a77d9517e0a9989": "Inaktiv",
+  "4e6f683c0905bad0": "Inte inläst",
   "b10c32722fb81062": ["Bild ", ["number"]],
   "d27c0abf15356201": "Den här webbläsaren kan inte rita bilder.",
   "687612b219717474": "Förhandsvisningen är begränsad till presentationer med 1 till 500 bilder.",
@@ -22976,6 +23248,9 @@
   "dad537d19fd2b20d": [["free"], " ledigt av ", ["total"]],
   "5e392fe6184a9cfd": [["percent"], "% använt"],
   "41301931ddd142c7": [["used"], " av ", ["total"], " använt, ", ["free"], " ledigt"],
+  "a6f46b3ff310dda8": "Utdata",
+  "c491cf9bb5c4a95b": "Den här bilden har ingen förhandsvisning än.",
+  "f53b7ae3875b7c0f": "Utdata från tidigare historik som inte lästs in visas inte.",
   "8c4d63afc3ec27fc": "Ont om diskutrymme",
   "efe351f7ec99eea8": "Det gick inte att läsa upp det här svaret.",
   "15dd6ee655517763": "Det gick inte att återuppta uppläsningen.",

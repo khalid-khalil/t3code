@@ -2136,6 +2136,12 @@ export function createServerEnvironmentAtoms<R, E>(
       staleTimeMs: 60_000,
       refreshIntervalMs: 5 * 60_000,
     }),
+    /** API list-price estimates for token counts a thread already reported; reads saved prices only. */
+    usageCostEstimate: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:usage-cost-estimate",
+      tag: WS_METHODS.serverEstimateUsageCost,
+      staleTimeMs: 5 * 60_000,
+    }),
     processDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:process-diagnostics",
       tag: WS_METHODS.serverGetProcessDiagnostics,

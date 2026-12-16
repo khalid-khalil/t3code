@@ -5,6 +5,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
   ContextTransferId,
+  CoordinationAssignmentId,
   EnvironmentId,
   GitRefName,
   IsoDateTime,
@@ -38,6 +39,10 @@ import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
 import {
+  COORDINATION_ASSIGNMENT_MAX_INSTRUCTIONS,
+  COORDINATION_WORK_LIMIT,
+  OrchestrationV2CoordinationAssignmentStatus,
+  OrchestrationV2CoordinationResult,
   ThreadGroup,
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
@@ -422,6 +427,8 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
   settled: Schema.optional(Schema.Boolean),
   snoozed: Schema.optional(Schema.Boolean),
   includeSubagents: Schema.optional(Schema.Boolean),
+  /** Only threads under this coordinator thread, settled ones included. */
+  coordinatedBy: Schema.optional(ThreadId),
   cursor: Schema.optional(NonNegativeInt),
   limit: Schema.optional(clampedPositiveInt(100)),
 });
@@ -485,6 +492,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   readOnly: OrchestratorMcpThreadReadOnly,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  /** The thread the user placed this one under as its coordinator; absent when none. */
+  coordinatorThreadId: Schema.optional(ThreadId),
   itemCount: NonNegativeInt,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -547,6 +556,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   readOnly: OrchestratorMcpThreadReadOnly,
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  /** The thread the user placed this one under as its coordinator; absent when none. */
+  coordinatorThreadId: Schema.optional(ThreadId),
   runCount: NonNegativeInt,
   itemCount: NonNegativeInt,
   pendingRequestCount: NonNegativeInt,
@@ -649,6 +660,100 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   read: Schema.optional(Schema.Boolean),
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
+
+export const OrchestratorMcpThreadCoordinateInput = Schema.Struct({
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  action: Schema.Literals(["link", "unlink"]),
+  threadId: ThreadId,
+  coordinatorThreadId: Schema.optional(ThreadId).annotate({
+    description: "The coordinator `threadId` is expected to be under. Optional for `unlink`.",
+  }),
+});
+export type OrchestratorMcpThreadCoordinateInput = typeof OrchestratorMcpThreadCoordinateInput.Type;
+
+export const OrchestratorMcpThreadCoordinateResult = Schema.Struct({
+  threadId: ThreadId,
+  /** The thread's coordinator after the call; null when it has none. */
+  coordinatorThreadId: Schema.NullOr(ThreadId),
+  /** False when the thread was already not under a coordinator. */
+  changed: Schema.Boolean,
+});
+export type OrchestratorMcpThreadCoordinateResult =
+  typeof OrchestratorMcpThreadCoordinateResult.Type;
+
+const OrchestratorMcpCoordinationAssignmentId = CoordinationAssignmentId.check(
+  Schema.isMaxLength(128),
+).annotate({
+  description: "Reuse it to retry the same assignment. A new assignment gets a new id.",
+});
+
+export const OrchestratorMcpCoordinationAssignInput = Schema.Struct({
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  threadId: ThreadId,
+  instructions: TrimmedNonEmptyString.check(
+    Schema.isMaxLength(COORDINATION_ASSIGNMENT_MAX_INSTRUCTIONS),
+  ),
+  assignmentId: Schema.optional(OrchestratorMcpCoordinationAssignmentId),
+});
+export type OrchestratorMcpCoordinationAssignInput =
+  typeof OrchestratorMcpCoordinationAssignInput.Type;
+
+export const OrchestratorMcpCoordinationAssignment = Schema.Struct({
+  assignmentId: CoordinationAssignmentId,
+  /** `coordinator`: you assigned it. `child`: it was assigned to you. */
+  role: Schema.Literals(["coordinator", "child"]),
+  coordinatorThreadId: ThreadId,
+  childThreadId: ThreadId,
+  /** Cut to a preview in lists. */
+  instructions: Schema.String,
+  status: OrchestrationV2CoordinationAssignmentStatus,
+  /** Finished, and you coordinate it, and nobody marked it read yet. */
+  unread: Schema.Boolean,
+  childRunId: Schema.optional(RunId),
+  result: Schema.optional(OrchestrationV2CoordinationResult),
+  createdAt: IsoDateTime,
+  completedAt: Schema.optional(IsoDateTime),
+  deliveredAt: Schema.optional(IsoDateTime),
+  acknowledgedAt: Schema.optional(IsoDateTime),
+});
+export type OrchestratorMcpCoordinationAssignment =
+  typeof OrchestratorMcpCoordinationAssignment.Type;
+
+export const OrchestratorMcpCoordinationAssignResult = Schema.Struct({
+  assignment: OrchestratorMcpCoordinationAssignment,
+  link: Schema.optional(Schema.String),
+});
+export type OrchestratorMcpCoordinationAssignResult =
+  typeof OrchestratorMcpCoordinationAssignResult.Type;
+
+export const OrchestratorMcpCoordinationResultsInput = Schema.Struct({
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  action: Schema.Literals(["list", "acknowledge"]),
+  assignmentIds: Schema.optional(
+    Schema.Array(CoordinationAssignmentId).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(COORDINATION_WORK_LIMIT),
+    ),
+  ).annotate({ description: "`acknowledge` needs them. For `list`, only these." }),
+  unreadOnly: Schema.optional(Schema.Boolean),
+  limit: Schema.optional(clampedPositiveInt(100)).annotate({
+    description: "`list` only. Default 20, max 100.",
+  }),
+});
+export type OrchestratorMcpCoordinationResultsInput =
+  typeof OrchestratorMcpCoordinationResultsInput.Type;
+
+export const OrchestratorMcpCoordinationResultsResult = Schema.Struct({
+  action: Schema.Literals(["list", "acknowledge"]),
+  assignments: Schema.Array(OrchestratorMcpCoordinationAssignment),
+  /** Assignments that matched, before `limit`. */
+  total: NonNegativeInt,
+  truncated: Schema.Boolean,
+  /** Whether finished results wake you as a message. Off: read them here. */
+  wakeOnResult: Schema.Boolean,
+});
+export type OrchestratorMcpCoordinationResultsResult =
+  typeof OrchestratorMcpCoordinationResultsResult.Type;
 
 export const OrchestratorMcpThreadWaitInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,

@@ -3,6 +3,7 @@ import { PullRequestMergeMethod } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
+import type { SidebarDisplayParents } from "./components/sidebar/sidebarDisplayNesting.logic";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
 const LEGACY_PERSISTED_STATE_KEYS = [
@@ -29,12 +30,15 @@ export interface PersistedUiState {
   sidebarProjectScopeKey?: string | null;
   sidebarProjectScopeKeys?: string[];
   pullRequestMergeMethod?: string;
+  sidebarDisplayParentByThreadKey?: Record<string, string | null>;
 }
 
 export interface UiProjectState {
   projectExpandedById: Record<string, boolean>;
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
+  /** This device's display-only sidebar nesting; see `SidebarDisplayParents`. */
+  sidebarDisplayParentByThreadKey: SidebarDisplayParents;
 }
 
 export interface UiThreadState {
@@ -56,6 +60,7 @@ const initialState: UiState = {
   projectExpandedById: {},
   projectOrder: [],
   sidebarProjectScopeKeys: [],
+  sidebarDisplayParentByThreadKey: {},
   threadLastVisitedAtById: {},
   defaultAdvertisedEndpointKey: null,
   pullRequestMergeMethod: "merge",
@@ -93,6 +98,19 @@ function sanitizeBooleanRecord(value: unknown): Record<string, boolean> {
 
 function sanitizeOptionalKey(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function sanitizeDisplayParents(value: unknown): SidebarDisplayParents {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string | null] =>
+        entry[0].length > 0 &&
+        (entry[1] === null || (typeof entry[1] === "string" && entry[1].length > 0)),
+    ),
+  );
 }
 
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
@@ -144,6 +162,7 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     sidebarProjectScopeKeys: sanitizeStringArray(
       parsed.sidebarProjectScopeKeys ?? [parsed.sidebarProjectScopeKey],
     ),
+    sidebarDisplayParentByThreadKey: sanitizeDisplayParents(parsed.sidebarDisplayParentByThreadKey),
     pullRequestMergeMethod: isPullRequestMergeMethod(parsed.pullRequestMergeMethod)
       ? parsed.pullRequestMergeMethod
       : initialState.pullRequestMergeMethod,
@@ -191,6 +210,7 @@ export function persistState(state: UiState): void {
             ? (state.sidebarProjectScopeKeys[0] ?? null)
             : null,
         pullRequestMergeMethod: state.pullRequestMergeMethod,
+        sidebarDisplayParentByThreadKey: { ...state.sidebarDisplayParentByThreadKey },
       } satisfies PersistedUiState),
     );
     if (!legacyKeysCleanedUp) {
@@ -203,6 +223,26 @@ export function persistState(state: UiState): void {
 }
 
 const debouncedPersistState = new Debouncer(persistState, { wait: 500 });
+
+/** Shows `threadKey` under `parentKey` in this device's sidebar; null keeps it at top level. */
+export function setSidebarDisplayParent(
+  state: UiState,
+  threadKey: string,
+  parentKey: string | null,
+): UiState {
+  const current = state.sidebarDisplayParentByThreadKey;
+  if (parentKey === threadKey) return state;
+  if (Object.hasOwn(current, threadKey) && current[threadKey] === parentKey) return state;
+  return { ...state, sidebarDisplayParentByThreadKey: { ...current, [threadKey]: parentKey } };
+}
+
+/** Drops this device's choice, so the thread falls back to its lineage, then its coordinator. */
+export function clearSidebarDisplayParent(state: UiState, threadKey: string): UiState {
+  const current = state.sidebarDisplayParentByThreadKey;
+  if (!Object.hasOwn(current, threadKey)) return state;
+  const { [threadKey]: _cleared, ...rest } = current;
+  return { ...state, sidebarDisplayParentByThreadKey: rest };
+}
 
 export function markThreadVisited(state: UiState, threadId: string, visitedAt: string): UiState {
   const visitedAtMs = Date.parse(visitedAt);
@@ -358,6 +398,8 @@ interface UiStateStore extends UiState {
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
+  setSidebarDisplayParent: (threadKey: string, parentKey: string | null) => void;
+  clearSidebarDisplayParent: (threadKey: string) => void;
 }
 
 export const useUiStateStore = create<UiStateStore>((set) => ({
@@ -374,6 +416,10 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
   reorderProjects: (groups, from, to) => set((state) => reorderProjects(state, groups, from, to)),
+  setSidebarDisplayParent: (threadKey, parentKey) =>
+    set((state) => setSidebarDisplayParent(state, threadKey, parentKey)),
+  clearSidebarDisplayParent: (threadKey) =>
+    set((state) => clearSidebarDisplayParent(state, threadKey)),
 }));
 
 useUiStateStore.subscribe((state) => debouncedPersistState.maybeExecute(state));

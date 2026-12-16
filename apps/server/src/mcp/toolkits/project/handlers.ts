@@ -65,6 +65,7 @@ import {
   resolveProjectId,
   unavailable,
 } from "../../threadAccess.ts";
+import { coordinateLaunchedThread } from "../orchestrator/coordination.ts";
 import { ThreadToolkit } from "../thread/tools.ts";
 import { ProjectToolkit } from "./tools.ts";
 
@@ -700,6 +701,14 @@ const launchesThread = McpToolAccess.startsThreads(
           runId: run.id,
           link,
         });
+      // After the launch, so a failed link never loses the thread; a retry replays it.
+      const coordination: {
+        readonly coordinatorThreadId?: ThreadId;
+        readonly coordinationError?: string;
+      } =
+        input.coordinate === true
+          ? yield* coordinateLaunchedThread(context.threads, caller?.id, thread.id)
+          : {};
       return {
         threadId: thread.id,
         link,
@@ -707,6 +716,7 @@ const launchesThread = McpToolAccess.startsThreads(
         modelSelection: thread.modelSelection,
         runId: run?.id ?? null,
         status: run?.status ?? null,
+        ...coordination,
       };
     }),
   // The launched thread carries the caller's link, if it has one.
@@ -716,8 +726,17 @@ const launchesThread = McpToolAccess.startsThreads(
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   t3_thread_launch: McpToolAccess.afterForwarding(
     launchesThread,
-    (input, environmentId, launched) =>
-      Effect.gen(function* () {
+    (input, environmentId, remote) => {
+      // Links join threads of one environment; a thread there cannot go under this caller.
+      const launched =
+        input.coordinate === true && remote.coordinationError === undefined
+          ? {
+              ...remote,
+              coordinationError:
+                "Coordination links stay within one environment, so the thread started on the linked environment is not under you.",
+            }
+          : remote;
+      return Effect.gen(function* () {
         const { scope, threads, caller } = yield* loadCaller();
         const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
         if (input.notifyOnCompletion === true && caller !== undefined && launched.runId !== null)
@@ -753,7 +772,8 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           `${environmentId}:${launched.threadId}`,
         );
         return launched;
-      }).pipe(Effect.orElseSucceed(() => launched)),
+      }).pipe(Effect.orElseSucceed(() => launched));
+    },
   ),
   t3_thread_import: McpToolAccess.startsThreads(
     (input) => input,

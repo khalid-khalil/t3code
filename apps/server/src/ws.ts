@@ -87,6 +87,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
   OrchestrationV2DispatchCommandError,
+  OrchestrationV2CoordinationWorkError,
   OrchestrationV2GetShellSnapshotError,
   OrchestrationV2GetThreadProjectionError,
   OrchestrationV2ThreadLaunchError,
@@ -155,6 +156,7 @@ import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
+import * as CoordinationWorkService from "./orchestration-v2/CoordinationWorkService.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
@@ -3417,6 +3419,22 @@ const layerWsRpc = (
         const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
         const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
         const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
+        const coordinationWork = yield* CoordinationWorkService.CoordinationWorkService;
+        // Mutations wait for command readiness, as dispatches do.
+        const enqueueCoordinationWork = <A>(
+          effect: Effect.Effect<A, OrchestrationV2CoordinationWorkError>,
+        ) =>
+          startup.enqueueCommand(effect).pipe(
+            Effect.catchTags({
+              ServerRuntimeStartupError: () =>
+                Effect.fail(
+                  new OrchestrationV2CoordinationWorkError({
+                    reason: "unavailable",
+                    message: "The server is still starting. Try again in a moment.",
+                  }),
+                ),
+            }),
+          );
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
         const taskFolders = yield* TaskFolders.TaskFolders;
@@ -3681,6 +3699,40 @@ const layerWsRpc = (
                 (cause) =>
                   new OrchestrationV2GetShellSnapshotError({
                     message: "Failed to load thread link metadata",
+                    cause,
+                  }),
+              ),
+            ),
+          [ORCHESTRATION_V2_WS_METHODS.getCoordinatedThreads]: (input) =>
+            threadManagement.getCoordinatedThreads(input.coordinatorThreadId).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationV2GetShellSnapshotError({
+                    message: "Failed to load coordinated threads",
+                    cause,
+                  }),
+              ),
+            ),
+          [ORCHESTRATION_V2_WS_METHODS.getCoordinationWork]: (input) =>
+            coordinationWork.getWork(input.threadId),
+          [ORCHESTRATION_V2_WS_METHODS.assignCoordinationWork]: (input) =>
+            enqueueCoordinationWork(
+              coordinationWork.assign({ ...input, createdBy: { actor: "user" } }),
+            ),
+          [ORCHESTRATION_V2_WS_METHODS.setCoordinationSettings]: (input) =>
+            enqueueCoordinationWork(coordinationWork.setSettings(input)),
+          [ORCHESTRATION_V2_WS_METHODS.deliverCoordinationResults]: (input) =>
+            enqueueCoordinationWork(coordinationWork.deliverResults(input.assignmentIds)),
+          [ORCHESTRATION_V2_WS_METHODS.acknowledgeCoordinationResults]: (input) =>
+            enqueueCoordinationWork(coordinationWork.acknowledgeResults(input.assignmentIds)),
+          [ORCHESTRATION_V2_WS_METHODS.cancelCoordinationWork]: (input) =>
+            enqueueCoordinationWork(coordinationWork.cancel(input.assignmentIds)),
+          [ORCHESTRATION_V2_WS_METHODS.getContextBreakdown]: (input) =>
+            threadManagement.getContextBreakdown(input.threadId).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationV2GetShellSnapshotError({
+                    message: "Failed to read the context breakdown",
                     cause,
                   }),
               ),
@@ -4320,6 +4372,7 @@ const layerWsRpc = (
             processResourceMonitor.readHistory(input),
           [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),
           [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
+          [WS_METHODS.serverEstimateUsageCost]: (input) => usage.estimateCost(input),
           [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),
           [WS_METHODS.serverListTextGeneratorModels]: (input) => textGenerators.listModels(input),
           [WS_METHODS.serverPrepareTriage]: (input) => triage.prepare(input),
@@ -5110,6 +5163,7 @@ export const layer = Layer.unwrap(
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
+    const coordinationWork = yield* CoordinationWorkService.CoordinationWorkService;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -5160,6 +5214,9 @@ export const layer = Layer.unwrap(
               ),
               Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
+              Layer.provide(
+                Layer.succeed(CoordinationWorkService.CoordinationWorkService, coordinationWork),
+              ),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),

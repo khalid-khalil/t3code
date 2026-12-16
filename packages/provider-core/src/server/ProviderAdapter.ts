@@ -16,6 +16,7 @@ import {
   OrchestrationV2ProviderFailure,
   OrchestrationV2ProviderRetry,
   OrchestrationV2ProviderThread,
+  type OrchestrationV2ContextBreakdown,
   OrchestrationV2ProviderTurn,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
@@ -923,6 +924,13 @@ export interface ProviderAdapterSessionRuntime {
    * leaves `autoCompactThreshold` out. Only background compaction reads it.
    */
   readonly compactionThreshold?: (nativeThreadId: string) => Effect.Effect<number | undefined>;
+  /**
+   * What fills this provider thread's context, as the provider estimates it, or null when it has
+   * not answered. Read on demand; it must make no network call and never wait on a turn.
+   */
+  readonly contextBreakdown?: (
+    providerThread: OrchestrationV2ProviderThread,
+  ) => Effect.Effect<OrchestrationV2ContextBreakdown | null>;
   /** Best effort removal of a copy that will not be applied. */
   readonly discardPreparedCompaction?: (
     prepared: ProviderAdapterPreparedCompaction,

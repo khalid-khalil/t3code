@@ -2,6 +2,7 @@ import type {
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
 } from "@t3tools/contracts";
+import type { OrchestrationV2ContextBreakdown } from "@t3tools/contracts";
 import type {
   ActiveThreadListEntry,
   ProjectionRecordField,
@@ -111,6 +112,11 @@ export function withCreationProvenance(
       } = command;
       return { ...rest, ...provenance };
     }
+    case "thread.coordination.apply": {
+      // Only the server records an agent as a link's author, so a client's change is the user's.
+      const { setBy: _setBy, ...rest } = command;
+      return rest;
+    }
     case "message.dispatch":
     case "runtime-request.respond":
     case "thread.fork":
@@ -134,6 +140,8 @@ function existingThreadIdsForCommand(
     // while a thread is open, so keeping them off the import path matters.
     case "thread.visit":
     case "thread.mark-unread":
+    // Coordination only rewrites the thread payload, so imported transcripts stay unread.
+    case "thread.coordination.apply":
       return [];
     case "thread.fork":
       return [command.sourceThreadId];
@@ -521,6 +529,13 @@ export interface ThreadManagementServiceShape {
   readonly findAppOwnedTaskThreadId: Orchestrator.OrchestratorV2["Service"]["findAppOwnedTaskThreadId"];
   readonly getThreadLinkMetadata: Orchestrator.OrchestratorV2["Service"]["getThreadLinkMetadata"];
   readonly getThreadTitles: Orchestrator.OrchestratorV2["Service"]["getThreadTitles"];
+  readonly getCoordinatedThreads: Orchestrator.OrchestratorV2["Service"]["getCoordinatedThreads"];
+  readonly getCoordinatedThreadIds: Orchestrator.OrchestratorV2["Service"]["getCoordinatedThreadIds"];
+  readonly getRecordedCoordinations: Orchestrator.OrchestratorV2["Service"]["getRecordedCoordinations"];
+  /** What fills the thread's active provider session's context, as the provider estimates it. */
+  readonly getContextBreakdown: (
+    threadId: ThreadId,
+  ) => Effect.Effect<OrchestrationV2ContextBreakdown | null, Orchestrator.OrchestratorV2Error>;
   /** Omit `projectId` to list every project's threads. Side chats are never listed. */
   readonly listProjectThreads: (input: {
     readonly projectId?: ProjectId | undefined;
@@ -2225,8 +2240,29 @@ const make = Effect.gen(function* () {
     if (failures[0] !== undefined) return yield* failures[0];
   });
 
+  // On demand only, and never stored: an idle or closed session answers with nothing.
+  const getContextBreakdown = Effect.fn("ThreadManagement.getContextBreakdown")(function* (
+    threadId: ThreadId,
+  ) {
+    const providerThreadId = (yield* orchestrator.getThreadShell(threadId))?.activeProviderThreadId;
+    if (providerThreadId == null) return null;
+    const { providerThreads } = yield* orchestrator.getThreadRecords(
+      threadId,
+      ["providerThreads"],
+      { providerThreadIds: [providerThreadId] },
+    );
+    const providerThread = providerThreads.find((candidate) => candidate.id === providerThreadId);
+    if (providerThread?.providerSessionId == null) return null;
+    const session = yield* sessions
+      .get(providerThread.providerSessionId)
+      .pipe(Effect.orElseSucceed(() => Option.none()));
+    if (Option.isNone(session) || session.value.contextBreakdown === undefined) return null;
+    return yield* session.value.contextBreakdown(providerThread);
+  });
+
   return ThreadManagementService.of({
     ensureLegacyTranscript,
+    getContextBreakdown,
     searchThreadStream: (input) =>
       Stream.unwrap(
         ensureProjectionTranscript(input.threadId).pipe(
@@ -2334,6 +2370,9 @@ const make = Effect.gen(function* () {
       },
     ),
     getThreadTitles: orchestrator.getThreadTitles,
+    getCoordinatedThreads: orchestrator.getCoordinatedThreads,
+    getCoordinatedThreadIds: orchestrator.getCoordinatedThreadIds,
+    getRecordedCoordinations: orchestrator.getRecordedCoordinations,
     getThreadLinkMetadata: orchestrator.getThreadLinkMetadata,
     listProjectThreads,
     sendToThread,

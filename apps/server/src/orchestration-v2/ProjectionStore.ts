@@ -36,6 +36,7 @@ import {
 } from "./modelSwitch.ts";
 import type {
   OrchestrationV2AppThread,
+  OrchestrationV2ThreadCoordination,
   OrchestrationV2Checkpoint,
   OrchestrationV2CheckpointScope,
   OrchestrationV2ExecutionNode,
@@ -856,6 +857,10 @@ export interface ProjectionStoreV2Shape {
     Effect.Effect<OrchestrationV2ThreadShellSnapshot, ProjectionStoreV2Error>,
     ProjectionStoreV2Error
   >;
+  /** Live threads' shells, archived and settled ones included, read in one transaction. */
+  readonly getThreadShells: (
+    threadIds: ReadonlyArray<ThreadId>,
+  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ThreadShell>, ProjectionStoreV2Error>;
   readonly getThreadShell: (
     threadId: ThreadId,
   ) => Effect.Effect<OrchestrationV2ThreadShell | null, ProjectionStoreV2Error>;
@@ -899,6 +904,25 @@ export interface ProjectionStoreV2Shape {
   readonly getThreadTitles: (
     threadIds: ReadonlyArray<ThreadId>,
   ) => Effect.Effect<Record<ThreadId, string>, ProjectionStoreV2Error>;
+  /** Live threads each coordinator coordinates now; coordinators with none are absent. */
+  readonly listCoordinatedThreadIds: (
+    coordinatorThreadIds: ReadonlyArray<ThreadId>,
+  ) => Effect.Effect<ReadonlyMap<ThreadId, ReadonlyArray<ThreadId>>, ProjectionStoreV2Error>;
+  /**
+   * The durable coordination record of each thread that has one (null once unlinked). It
+   * outlives thread rows a build that predates coordination rewrote without the field.
+   */
+  /**
+   * Puts each durable coordination record back into a live thread row that lost the field to a
+   * build that predates coordination. Runs at startup; returns how many rows it restored.
+   */
+  readonly restoreRecordedCoordinations: Effect.Effect<number, ProjectionStoreV2Error>;
+  readonly getRecordedCoordinations: (
+    threadIds: ReadonlyArray<ThreadId>,
+  ) => Effect.Effect<
+    ReadonlyMap<ThreadId, OrchestrationV2ThreadCoordination | null>,
+    ProjectionStoreV2Error
+  >;
   readonly getThreadWorktreePaths: (options?: {
     readonly includeArchived?: boolean;
   }) => Effect.Effect<
@@ -1824,6 +1848,35 @@ const decodeContextTransferPayload = Schema.decodeUnknownEffect(
 const isProjectionStoreThreadNotFoundError = Schema.is(ProjectionStoreThreadNotFoundError);
 const isProjectionStoreReadError = Schema.is(ProjectionStoreReadError);
 
+interface RecordedCoordinationRow {
+  readonly coordinator_thread_id: string | null;
+  readonly set_at: string | null;
+  readonly set_by_actor: string | null;
+  readonly set_by_thread_id: string | null;
+}
+
+function recordedCoordination(
+  row: RecordedCoordinationRow,
+): OrchestrationV2ThreadCoordination | null {
+  if (row.coordinator_thread_id === null || row.set_at === null) return null;
+  const setBy =
+    row.set_by_actor === "agent"
+      ? {
+          actor: "agent" as const,
+          ...(row.set_by_thread_id === null
+            ? {}
+            : { threadId: ThreadId.make(row.set_by_thread_id) }),
+        }
+      : row.set_by_actor === "user"
+        ? { actor: "user" as const }
+        : undefined;
+  return {
+    coordinatorThreadId: ThreadId.make(row.coordinator_thread_id),
+    setAt: DateTime.makeUnsafe(row.set_at),
+    ...(setBy === undefined ? {} : { setBy }),
+  };
+}
+
 function parseEncodedPayload(json: string): Record<string, unknown> {
   return JSON.parse(json) as Record<string, unknown>;
 }
@@ -2407,6 +2460,7 @@ export function threadShellFromProjection(
     autoSettleDisabledAt: projection.thread.autoSettleDisabledAt ?? null,
     pinOrderKey: projection.thread.pinOrderKey ?? null,
     ...(projection.thread.group ? { group: projection.thread.group } : {}),
+    ...(projection.thread.coordination ? { coordination: projection.thread.coordination } : {}),
     ...(projection.thread.tags?.length ? { tags: projection.thread.tags } : {}),
     ...(projection.thread.toolOverrides === undefined
       ? {}
@@ -2688,6 +2742,7 @@ function shellFromState(input: {
     autoSettleDisabledAt: input.state.thread.autoSettleDisabledAt ?? null,
     pinOrderKey: input.state.thread.pinOrderKey ?? null,
     ...(input.state.thread.group ? { group: input.state.thread.group } : {}),
+    ...(input.state.thread.coordination ? { coordination: input.state.thread.coordination } : {}),
     ...(input.state.thread.tags?.length ? { tags: input.state.thread.tags } : {}),
     ...(input.state.thread.toolOverrides === undefined
       ? {}
@@ -2932,6 +2987,132 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     // threshold. Reusing the inserted event costs no extra JSON binding at any size.
     const canRepeatPayload = (payload: string | Statement.Fragment) =>
       typeof payload !== "string" || payload.length <= 32 * 1024;
+    // Coordination lives in the thread row and in a durable record beside it. A build that predates
+    // coordination rewrites thread rows without the field; a row event that carries the field (set
+    // or null) updates the record, and one without it gets the record's value back.
+    // Events of one commit are projected before its writes run, so the commit's own values come first.
+    const coordinationInCommit = new WeakMap<
+      ReadonlyArray<Statement.Statement<unknown>>,
+      Map<ThreadId, OrchestrationV2ThreadCoordination | null>
+    >();
+    // Migrations before 148 write threads before the table exists; once it exists it stays.
+    let coordinationTableKnown = false;
+    const coordinationTableExists = Effect.suspend(() =>
+      coordinationTableKnown
+        ? Effect.succeed(true)
+        : sql<{ readonly present: number }>`
+            SELECT 1 AS present FROM sqlite_master
+            WHERE type = 'table' AND name = 'orchestration_v2_thread_coordination'
+          `.pipe(Effect.map((rows) => (coordinationTableKnown = rows.length > 0))),
+    );
+    const withRecordedCoordination = Effect.fnUntraced(function* (
+      threadId: ThreadId,
+      payload: OrchestrationV2AppThread,
+      writes: Array<Statement.Statement<unknown>>,
+    ) {
+      let commit = coordinationInCommit.get(writes);
+      if (commit === undefined) {
+        commit = new Map();
+        coordinationInCommit.set(writes, commit);
+      }
+      if (Object.hasOwn(payload, "coordination")) {
+        const coordination = payload.coordination ?? null;
+        commit.set(threadId, coordination);
+        writes.push(sql`
+          INSERT INTO orchestration_v2_thread_coordination (
+            thread_id, coordinator_thread_id, set_at, set_by_actor, set_by_thread_id
+          )
+          VALUES (
+            ${threadId},
+            ${coordination?.coordinatorThreadId ?? null},
+            ${coordination === null ? null : DateTime.formatIso(coordination.setAt)},
+            ${coordination?.setBy?.actor ?? null},
+            ${coordination?.setBy?.threadId ?? null}
+          )
+          ON CONFLICT (thread_id) DO UPDATE SET
+            coordinator_thread_id = excluded.coordinator_thread_id,
+            set_at = excluded.set_at,
+            set_by_actor = excluded.set_by_actor,
+            set_by_thread_id = excluded.set_by_thread_id
+          WHERE coordinator_thread_id IS NOT excluded.coordinator_thread_id
+            OR set_at IS NOT excluded.set_at
+            OR set_by_actor IS NOT excluded.set_by_actor
+            OR set_by_thread_id IS NOT excluded.set_by_thread_id
+        `);
+        return payload;
+      }
+      let kept: OrchestrationV2ThreadCoordination | null;
+      if (commit.has(threadId)) {
+        kept = commit.get(threadId) ?? null;
+      } else if (!(yield* coordinationTableExists)) {
+        kept = null;
+      } else {
+        const rows = yield* sql<RecordedCoordinationRow>`
+          SELECT coordinator_thread_id, set_at, set_by_actor, set_by_thread_id
+          FROM orchestration_v2_thread_coordination
+          WHERE thread_id = ${threadId}
+        `;
+        kept = rows[0] === undefined ? null : recordedCoordination(rows[0]);
+      }
+      return kept === null ? payload : { ...payload, coordination: kept };
+    });
+
+    // After running a build that predates coordination, rows it rewrote lack the field. Put the
+    // durable record back, so reads see it before the thread is written again. It only fills a
+    // missing field and never overrides an explicit unlink.
+    const restoreRecordedCoordinations = Effect.gen(function* () {
+      const restoring = sql`
+        thread_id IN (
+          SELECT thread_id FROM orchestration_v2_thread_coordination
+          WHERE coordinator_thread_id IS NOT NULL AND set_at IS NOT NULL
+        )
+        AND deleted_at IS NULL
+        AND json_type(payload_json, '$.coordination') IS NULL
+      `;
+      const [count] = yield* sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count FROM orchestration_v2_projection_threads WHERE ${restoring}
+      `;
+      if ((count?.count ?? 0) === 0) return 0;
+      yield* sql`
+        UPDATE orchestration_v2_projection_threads
+        SET payload_json = json_set(
+          payload_json,
+          '$.coordination',
+          json((
+            SELECT json_patch(
+              json_object('coordinatorThreadId', coordinator_thread_id, 'setAt', set_at),
+              CASE
+                WHEN set_by_actor = 'agent' AND set_by_thread_id IS NOT NULL THEN
+                  json_object('setBy', json_object('actor', 'agent', 'threadId', set_by_thread_id))
+                WHEN set_by_actor IS NOT NULL THEN
+                  json_object('setBy', json_object('actor', set_by_actor))
+                ELSE '{}'
+              END
+            )
+            FROM orchestration_v2_thread_coordination AS coordination
+            WHERE coordination.thread_id = orchestration_v2_projection_threads.thread_id
+          ))
+        )
+        WHERE ${restoring}
+      `;
+      return count?.count ?? 0;
+    }).pipe(
+      Effect.mapError(
+        (cause) => new ProjectionStoreReadError({ threadId: ThreadId.make("thread:shell"), cause }),
+      ),
+      Effect.withSpan("ProjectionStore.restoreRecordedCoordinations"),
+    );
+    yield* restoreRecordedCoordinations.pipe(
+      Effect.tap((restored) =>
+        restored === 0
+          ? Effect.void
+          : Effect.logInfo("Restored thread coordination an older build removed", { restored }),
+      ),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not restore thread coordination at startup", { cause }),
+      ),
+    );
+
     const apply: (
       event: OrchestrationV2DomainEvent,
       pending?: Array<Statement.Statement<unknown>>,
@@ -3014,7 +3195,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "thread.model-selection-updated":
             case "thread.provider-switched":
             case "thread.guest-share-updated": {
-              const payloadJson = yield* encodeThreadPayload(event.payload);
+              const payloadJson = yield* encodeThreadPayload(
+                yield* withRecordedCoordination(event.threadId, event.payload, writes),
+              );
               const payload = parseEncodedPayload(payloadJson);
               const settledAt = nullableStringField(payload, "settledAt");
               if (
@@ -12906,6 +13089,50 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return Object.fromEntries(rows.map((row) => [row.thread_id, row.title]));
     }, Effect.mapError(shellSnapshotReadError));
 
+    // Reads the durable record, not the thread row: an older build may have rewritten the row
+    // without the field, and discovery must still list the thread under its coordinator.
+    const listCoordinatedThreadIds = Effect.fn("ProjectionStore.listCoordinatedThreadIds")(
+      function* (coordinatorThreadIds: ReadonlyArray<ThreadId>) {
+        const children = new Map<ThreadId, Array<ThreadId>>();
+        if (coordinatorThreadIds.length === 0) return children;
+        const rows = yield* sql<{ readonly thread_id: string; readonly coordinator: string }>`
+          SELECT coordination.thread_id, coordination.coordinator_thread_id AS coordinator
+          FROM orchestration_v2_thread_coordination AS coordination
+          JOIN orchestration_v2_projection_threads AS thread
+            ON thread.thread_id = coordination.thread_id
+          WHERE thread.deleted_at IS NULL
+            AND coordination.coordinator_thread_id IN ${sql.in(coordinatorThreadIds)}
+          ORDER BY thread.updated_at DESC, coordination.thread_id
+        `;
+        for (const row of rows) {
+          const coordinator = ThreadId.make(row.coordinator);
+          children.set(coordinator, [
+            ...(children.get(coordinator) ?? []),
+            ThreadId.make(row.thread_id),
+          ]);
+        }
+        return children;
+      },
+      Effect.mapError(shellSnapshotReadError),
+    );
+
+    const getRecordedCoordinations = Effect.fn("ProjectionStore.getRecordedCoordinations")(
+      function* (threadIds: ReadonlyArray<ThreadId>) {
+        const recorded = new Map<ThreadId, OrchestrationV2ThreadCoordination | null>();
+        if (threadIds.length === 0) return recorded;
+        const rows = yield* sql<RecordedCoordinationRow & { readonly thread_id: string }>`
+          SELECT thread_id, coordinator_thread_id, set_at, set_by_actor, set_by_thread_id
+          FROM orchestration_v2_thread_coordination
+          WHERE thread_id IN ${sql.in(threadIds)}
+        `;
+        for (const row of rows) {
+          recorded.set(ThreadId.make(row.thread_id), recordedCoordination(row));
+        }
+        return recorded;
+      },
+      Effect.mapError(shellSnapshotReadError),
+    );
+
     const findGuestShareThreadId = Effect.fn("ProjectionStore.findGuestShareThreadId")(function* (
       shareId: GuestShareId,
     ) {
@@ -12984,6 +13211,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       };
     }, Effect.mapError(shellSnapshotReadError));
 
+    const getThreadShells: ProjectionStoreV2Shape["getThreadShells"] = (threadIds) =>
+      threadIds.length === 0
+        ? Effect.succeed([])
+        : sql
+            .withTransaction(
+              selectShellThreadRows(undefined, { threadIds }).pipe(Effect.flatMap(readShellRows)),
+            )
+            .pipe(Effect.flatMap(decodeShells), Effect.mapError(shellSnapshotReadError));
+
     const getThreadShell: ProjectionStoreV2Shape["getThreadShell"] = (threadId) =>
       sql.withTransaction(selectShellThreadRows(threadId).pipe(Effect.flatMap(readShellRows))).pipe(
         Effect.flatMap(decodeShells),
@@ -13029,6 +13265,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       readShellSnapshot: readOnReader(readShellSnapshot),
       listOlderSettledThreads: readOnReader(listOlderSettledThreads),
       getThreadShell: readOnReader(getThreadShell),
+      getThreadShells: readOnReader(getThreadShells),
       hasProviderThread: readOnReader(hasProviderThread),
       findGuestShareThreadId: readOnReader(findGuestShareThreadId),
       getThread: readOnReader(getThread),
@@ -13036,6 +13273,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getSettlementCandidates: readOnReader(getSettlementCandidates),
       getThreadsWithPullRequests: readOnReader(getThreadsWithPullRequests),
       getThreadTitles: readOnReader(getThreadTitles),
+      listCoordinatedThreadIds: readOnReader(listCoordinatedThreadIds),
+      getRecordedCoordinations: readOnReader(getRecordedCoordinations),
+      restoreRecordedCoordinations,
       getThreadLinkMetadata: readOnReader(getThreadLinkMetadata),
       getThreadWorktreePaths: readOnReader(getThreadWorktreePaths),
       getOpenRemoteDelegatedTasks: getOpenRemoteDelegatedTasks.pipe(NodeSqliteClient.readOnly),

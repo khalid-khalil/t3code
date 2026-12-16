@@ -7777,6 +7777,7 @@
   ],
   "fda0450ccea561e4": "This permanently clears conversation history for these threads.",
   "2f1902bea5d4da3c": "Failed to delete threads",
+  "9543b8f7f70f2bdc": "Coordination stopped",
   "d8110806b37e275e": "Could not create thread",
   "d83ad0e030e11756": "Project created",
   "34a59f5a86403a52": "Could not turn thread into a project",
@@ -8242,7 +8243,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8251,7 +8256,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8499,6 +8508,9 @@
   "37217296b2d03faf": "Move to project…",
   "73b1134b02efda15": "Continue on another machine…",
   "be9c6f9e4e9bd781": "Turn into project",
+  "853cafd56c3485dc": "Show under… (this device)",
+  "ec2be878a2a6357b": "Show at top level",
+  "ea0f55d24c4620cf": "Reset placement",
   "662e3aee2fab6995": "Auto-settle behavior",
   "b342eb56e62beedd": "Follow settings",
   "8f769eaef1b7d7e8": "Never",
@@ -10345,6 +10357,9 @@
   "0e88ab9f5175886c": ["Dropped ", ["item"], " at ", ["target"], "."],
   "01c4c228140e4c4d": ["Move ", ["name"]],
   "3ed9c97f8d57c3ee": "Thread details",
+  "b8cac8f6837f6c48": "Breakdown",
+  "4663ac5032e062ab": "Claude has not reported what fills this session's context yet. It answers while its session is open.",
+  "f338c37346fa29aa": [["provider"], " does not report what fills its context."],
   "43c5fbd02c6f330a": "Show less",
   "28d123ab4d64cf98": [
     "Show ",
@@ -10354,6 +10369,42 @@
     },
     " more"
   ],
+  "df31314745d41230": "Coordination was not changed",
+  "8ccd591b1f23a1b8": "Coordination change undone",
+  "b462039a1e2ea83d": "Result sent to the coordinator",
+  "92f8d468850828dd": "The result was not sent",
+  "950f513ac78b5e2e": "The result was not marked read",
+  "481dc907b6d44adf": "The work was not cancelled",
+  "08372bfbfc6bdc0b": "The setting was not saved",
+  "f94519fd78d083d2": "Change…",
+  "54b133bcd69da7ad": ["Linked by you ", ["when"]],
+  "a6b689215476ba99": ["Linked by an agent ", ["when"]],
+  "de8c7f815f87ec4f": ["Linked by agent ", ["title"], " ", ["when"]],
+  "968061b7f0ef1da1": ["Coordination · ", ["count"], " new"],
+  "dc7a4e66f1716fa4": "Coordination",
+  "55508447959290d0": ["Coordination could not be loaded. ", ["reason"]],
+  "22e18a62399d020f": "Coordinator",
+  "5d0731f2eb87f76a": "Coordination chain",
+  "93634c1ac8305950": "Another thread",
+  "e54d8bccd1678810": "Another thread, not available",
+  "75cab28b162da3e8": ["Coordinated by ", ["title"]],
+  "6149784c6bed8764": "Coordinated by another thread",
+  "58858cb74fe0bb3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Coordinates ", ["count"], " thread"],
+        "other": ["Coordinates ", ["count"], " threads"]
+      }
+    ]
+  ],
+  "6a7d1a27a646c0d1": ["Placed under ", ["title"], " on this device"],
+  "d1b551cab1c69029": "Coordinate under…",
+  "828ab347962895de": "Stop coordination",
+  "f18627256a900579": "Coordinated threads",
+  "14553b1ed5d29e15": [["count"], " open"],
+  "0475363ab0dea4b0": "New",
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -10371,6 +10422,9 @@
   "6db1a671fe0d556c": "Machine load",
   "a249c54a2e2de3b4": "CPU",
   "15166c1be00d83be": "Unavailable",
+  "514fb0e3d09c5d69": ["Outdated estimate from ", ["time"]],
+  "2c99eb7d7627c440": ["Estimated by Claude Code at ", ["time"]],
+  "ab7bc0bfae8b165f": "Context breakdown estimated by Claude Code",
   "9086c514bf648d6b": [
     [
       "count",
@@ -10536,6 +10590,32 @@
   ],
   "159ddd0d146a0f22": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts. Click to stop.",
   "1cbc8b5db51b4c77": "Merge",
+  "746f47c3588e9f3a": "Unknown provider",
+  "120e4422fb42a3e9": "This provider",
+  "bc1d995674a0d192": "Will try to resume",
+  "cfe19ada5b4ba934": "New session with summary",
+  "bec0ce02dbe320ab": "Starts fresh",
+  "4487a1165823ae73": "Provider unavailable",
+  "1e0fe338f70056cc": "Session ended",
+  "a5bbe5508e7b11a9": "May not resume",
+  "e4b128b84298b7fc": "No session yet",
+  "8885656838742a3e": "T3's records point at a provider session the next message can resume. T3 has not checked that the provider still has it.",
+  "cd73c8534f3a0337": "The next message starts another provider session and hands it a summary of this one.",
+  "a8c3641d2ee2ecdf": "/clear is armed: the next message starts without the earlier conversation.",
+  "4deb925760f39e5f": [
+    ["provider"],
+    " is disabled or unavailable, so the session cannot resume until it is back."
+  ],
+  "3051889519ba70ec": "The provider session was closed. The next message starts a new one.",
+  "4f9c70703a4ed4d7": "The provider session last ended with an error. Whether it resumes is decided when the next turn starts.",
+  "43513ab36d9a3b17": "No provider session has started for this thread yet.",
+  "24f629a93672a30b": "No turn yet",
+  "525ec0d650c9b405": ["Likely warm until about ", ["time"]],
+  "1fd881edbf4baf6f": ["Partly warm until about ", ["time"]],
+  "b3dbe79160fe236e": ["Expiring about ", ["time"]],
+  "3cf7aae93940c0b5": "Likely expired",
+  "bccf6145d00a9195": "Not used by next message",
+  "1853dd60f06f1a58": "Won't apply: new model",
   "9f6da3c4955bdd3a": "Pending",
   "8e87a705b94895b2": "Running",
   "923f23c203c37117": "Tasks",
@@ -10694,6 +10774,10 @@
   "649cf2b56d20bc6c": "Repositories appear here once this thread changes them.",
   "712008dc3d24f18f": "This thread has no repository worktrees yet.",
   "97979066245a093e": ["Show ", ["count"], " more"],
+  "04da0efe13a35749": ["Work · ", ["count"], " unread"],
+  "53f9c8e2d790a3a5": "Work",
+  "ef8de3b2589b23d5": "Only the most recent work is listed.",
+  "263b9c6c5d263394": "Stop coordination",
   "04abeda4a56d909d": "Other repositories...",
   "320889a026aa8c2a": ["Adding a worktree of ", ["name"], "..."],
   "e89974d6fdbe5552": "Remove from this thread",
@@ -10810,6 +10894,7 @@
   "e294915783acc627": "Tool call failed",
   "8ecb601325fea12b": ["Open ", ["title"]],
   "bbe34284050132a0": "Open created thread",
+  "865bf16c4c493a14": "Open coordinated thread",
   "8fb2556815ae2a75": "Open subagent thread",
   "d75cf9ecf4f0be12": [
     {
@@ -11186,7 +11271,10 @@
   "aa3c0b142e86e0b7": "Changes",
   "89b47ad6c14843e3": "Servers",
   "bc3eb65b3b8e1dd9": "Lineage",
+  "e475b278332fb3f1": "Coordination",
+  "c68423e65a0a85b7": "Outputs",
   "ae019410a77801db": "Agent tasks",
+  "422d5f68437d8035": "Session",
   "8adb8d5bf0dd8021": "Machine load",
   "65ffeb57c792abf4": "Lineage and side chats",
   "be81ceabbb653b72": ["Editing ", ["label"]],
@@ -11962,6 +12050,17 @@
   "a7f7db481296601d": "Installed",
   "010a240f0d18e933": "Versions have not been checked.",
   "ba30007427030d21": "None",
+  "43f48f300a69c922": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " background task will report into the next turn."],
+        "other": [["count"], " background tasks will report into the next turn."]
+      }
+    ]
+  ],
+  "7ccc7f7b29d2b8a3": "No background tasks are running.",
   "4c34950054e6bfaf": "Grayscale",
   "4616108b82f69568": "Red / green (protanopia)",
   "1d1ad81fc523bcc6": "Green / red (deuteranopia)",
@@ -12013,6 +12112,18 @@
   "b4a42c255cfd77b7": "Alert text",
   "e17631514b1249e7": "Send",
   "abf353ad9fc0ef97": "Unknown",
+  "7092c869d17314a7": [["percent"], "% hit last turn"],
+  "86a6975200a5ecd3": "Estimated from the cache lifetime the last request reported, counted from when its reply began, so the real expiry is a little earlier. Not checked with the provider.",
+  "7ea33bdb2ab73796": "The next message goes to a new provider session, which starts without this cache.",
+  "abbe871633ea840d": "The next message uses a different model, which cannot read this model's cache.",
+  "22de4efd1389c6bd": "The last request wrote no new cache entry, so no lifetime was reported. Reading the cache refreshes it, but T3 cannot tell for how long.",
+  "0f8b957cb48a49a9": [["provider"], " reports cache hits, not how long it keeps a cache."],
+  "d576013a3e7faad3": [
+    "Tool definitions are cached for 5 minutes, so after that only the rest of the prompt stays cached, until about ",
+    ["time"],
+    "."
+  ],
+  "7bdbf6671e6d62b8": "Tool definitions were cached for 5 minutes and have expired. The rest of the prompt may still be cached.",
   "0765135698602fa1": "Latitude",
   "36a71e4aa21e0b7a": "Longitude",
   "90487122b9954f87": "Location preset",
@@ -13378,7 +13489,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15051,7 +15172,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15083,10 +15211,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15773,7 +15915,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -17725,6 +17876,7 @@
   "6d08f0285e2bbf34": "Add folder",
   "b7820a37d8ff1918": "Repositories inside this folder are part of the project as soon as they are there. Add a folder to bring in one from somewhere else.",
   "111a44209dc6e701": "Remove",
+  "449fd7f3be0cec54": "Assign work…",
   "daafb41c2b3c066f": "In workspace file",
   "2c5c798252f91fdc": "Add",
   "7e4d1ce9725c2327": "Track a repository or folder anywhere on this project's machine.",
@@ -18262,6 +18414,34 @@
   "8d60a0a27c146cab": "Idle",
   "2cca418a60f63106": "Active",
   "e55b6868eba798d4": "Session",
+  "9748879122572bcc": "Resume",
+  "ef2a40101aaca75f": "Prompt cache",
+  "1e376e401c003674": ["Last turn read ", ["percent"], "% of its input from cache."],
+  "7660a668ac953dd8": "Providers offer no way to keep a cache warm without sending a turn.",
+  "e05c0a82dfbc26f2": "Tokens",
+  "48dac8c3a249d8b8": [["count"], " tokens across this thread's provider turns"],
+  "7b886f2a7301dcf0": ["Input: ", ["count"]],
+  "88952d77c5e2ac49": ["Cache reads: ", ["count"]],
+  "4127148813794b6a": ["Cache writes: ", ["count"]],
+  "77788154c2358e18": ["Output: ", ["count"], ", ", ["reasoning"], " reasoning"],
+  "0a632e1e038aa79d": ["Output: ", ["count"]],
+  "cc6a8fc4f6f7c5ce": ["Subagents and compaction: ", ["count"]],
+  "85085a45ba1a5b86": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " turn reported usage only in part, so the total is a minimum."],
+        "other": [["count"], " turns reported usage only in part, so the total is a minimum."]
+      }
+    ]
+  ],
+  "88115a8da0bbd620": "Delegated tasks are counted in their own threads.",
+  "1fc8392dd073676d": "API equivalent",
+  "2617c162c48694c2": ["API equivalent, ", ["provider"]],
+  "06c23b47564ff401": "Est. cost",
+  "e246e4cd768107f8": ["Est. cost, ", ["provider"]],
+  "5b94ee79cfc2f548": "…",
   "b0e31fd17b86d6cb": "Suspended",
   "9119efe941b9fc8c": "Locked",
   "70088606cb5fb2ec": "Unlocked",
@@ -18493,6 +18673,11 @@
   "1c4e8f979f5fe1f0": "Listening",
   "9eef6c4b1c023fee": ["Enable ", ["title"]],
   "8e922e5211799412": ["Actions for ", ["title"]],
+  "44c264761a6fe354": [
+    "Only the ",
+    ["count"],
+    " most recently active coordinated threads are listed."
+  ],
   "8b56e0605e19e3dc": "Scheduled run",
   "f0d49fad92e40d2e": "Prompt sent to the agent",
   "bb1b44f68d7576b1": "Run scheduled when the window closes; no run started yet.",
@@ -18529,6 +18714,14 @@
   "1a1bbef01a4c2aaf": "Destination",
   "5c4e7c23312b0d86": "Destination thread",
   "8b479a8cc85ec5d8": "Search threads",
+  "d20da971fb713edd": "Search by thread or project",
+  "d894cde1498c46ea": "Coordinators",
+  "fbee426040e2ffd7": "Coordinate under…",
+  "414812051fc842dc": "The coordinator can see this thread's status, assign it work, and receive its results. It gets no extra access.",
+  "7fe6174528517fe2": "No thread can lead this one.",
+  "3d9b354325f8f174": "No threads match.",
+  "a806a4f2256cc549": "The thread you picked does not match this search. Clear the search to use it.",
+  "ecc1acfa4377221d": "Coordinate",
   "93b04434101c9bf1": "Search all threads...",
   "541e21fa1e96b792": "Scheduled task is incomplete",
   "e27927a14d0cbb8a": "Add a title, prompt, project, and model.",
@@ -21850,6 +22043,28 @@
   "2bebb2c9c65ced7b": "T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here.",
   "d57eef71f53204b9": "Cost",
   "794c799ae95f95cd": "Unpriced",
+  "c947d7d795dc4962": "Not a bill. Your subscription covers these requests.",
+  "a852710b37694f6f": "A lower-bound estimate at list prices, not a bill.",
+  "3887b3b12d467fe5": [
+    "Not a bill. ",
+    ["provider"],
+    " usage is covered by your subscription; this is the least the same tokens would cost at API list prices."
+  ],
+  "55940517901a8fe8": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. Your provider's invoice is what you pay."
+  ],
+  "f82077359c92c0e4": [
+    "The least ",
+    ["provider"],
+    " usage would cost at API list prices. T3 does not know how this login is billed."
+  ],
+  "e7f0fabac8aeca6a": "No saved price for these models. Open Usage to load prices.",
+  "76418a9e7f8c323b": [["count"], " tokens could not be priced and are left out."],
+  "4c81d7518ae94421": "A lower bound: long-context and priority surcharges are left out, and every cache write is priced at the 5-minute rate.",
+  "15d8d7fd143ce261": ["Prices saved ", ["date"], "."],
+  "44bfdd02a7acc42e": "Background",
   "f22f04439026c7a9": "Tokens",
   "ccc3d1ee721610e0": "Per 1M tokens",
   "d2ab31a194e6bdba": "Cache hit",
@@ -22284,6 +22499,9 @@
   "b64bad46b0393fcc": "read the run",
   "8779da9f65deb1b4": "filter",
   "115c69de3202f664": "Open",
+  "3cd6fc461b6d28f1": "Wake this thread when a result arrives",
+  "cc2b76d414d1d099": "Off: results wait here and in the coordination tools. On: each result is sent as a message, and a busy thread gets it after its current turn.",
+  "91a2b75d2ecaee0f": "Coordination lets one thread keep track of others and send them work. Put this thread under a coordinator, or choose Coordinate under… in a thread's menu to put another thread under it. A link never gives a thread access to another thread's files or tools.",
   "a7cada74ffde72c4": [
     [
       "count",
@@ -22519,6 +22737,55 @@
   "819c3ca502415a0b": "The local environment is disabled.",
   "79183ccad52902e4": "Terminal input",
   "44d5235a44eca3e1": "Terminal scrollback",
+  "fd43fa1e4fcb7dd9": "That thread is no longer directly under this coordinator. Refresh and try again.",
+  "87d5c463ae04f8b0": "The work was not sent. Check the connection and try again.",
+  "fc154a9327c7c0aa": "The thread refused the work. Check its settings and try again.",
+  "1cd4da0aaf878629": [
+    ["title"],
+    " sends these instructions to the thread you pick. The thread's final reply comes back as the result. This does not give either thread access to the other."
+  ],
+  "4e05d813f70ab25c": "That thread is no longer directly under this coordinator. Close this and pick another thread.",
+  "dd31d135d000310a": ["Sending to ", ["title"]],
+  "cfe701bfb53622fa": "Say what to do and what a good result looks like.",
+  "854e2dec6a312278": ["Instructions are ", ["length"], " characters. The limit is ", ["max"], "."],
+  "585aa07303f8d01f": ["Up to ", ["max"], " characters."],
+  "3c1b66a2c683daa3": "Send",
+  "974a04ffb0b75168": "Assign work",
+  "56a6cea252256bc1": "Send to",
+  "d4b3fe97dd0501a8": "Instructions",
+  "5c592e35fadf7c09": "another thread",
+  "2d342b12a8d36f3f": ["To ", ["title"]],
+  "c9df08728253b5a8": ["From ", ["title"]],
+  "8bcb2174415df170": "Result",
+  "91129eae4b4e5453": "This result was shortened. The full reply is in the thread.",
+  "955bc6cad21b056a": "Cancelled before it started.",
+  "af7a7de2d3f10dff": "The thread's run was cancelled.",
+  "0b3fb813370da429": "The result comes back here when the work finishes.",
+  "32a073a8adcd0d20": "The result has not been sent to the coordinator.",
+  "83c62324698dd3be": ["Sent to the coordinator ", ["when"], "."],
+  "308dd63aed1c3740": "Marked read.",
+  "a1643f381aed9651": "Show full text",
+  "be9ed39d6362db57": "Coordination work",
+  "30c63cadd5703cdb": "Send result to coordinator",
+  "661d217e254bf7b9": "Mark read",
+  "1466df2c5a758e50": "Stop the thread to cancel running work",
+  "d0c5ee9495f65e6f": "Queued",
+  "638f1b4ffe5821a1": "Running",
+  "826402046f290ebf": "Done",
+  "886ed4fe3d654fc6": "Failed",
+  "c7385b831e124c4d": "Interrupted",
+  "482bdbaefb0fca70": "Cancelled",
+  "1906b580fc086ade": "Connecting",
+  "3141f3f95751ddcc": "Reconnecting",
+  "a16df4c66580e3f6": "Offline",
+  "f6a43bc42835c997": "Needs approval",
+  "e43506eb6b18bd46": "Needs input",
+  "9b287a850d173311": "Needs action",
+  "e4a29d3b2438e3d2": "Has a request",
+  "d62427548b0fb923": "Preparing",
+  "7742cb5e4128eb27": "Limit reached",
+  "6a77d9517e0a9989": "Idle",
+  "4e6f683c0905bad0": "Not loaded",
   "b10c32722fb81062": ["Slide ", ["number"]],
   "d27c0abf15356201": "This browser cannot draw slides.",
   "687612b219717474": "Preview limited to presentations with 1 to 500 slides.",
@@ -22838,6 +23105,9 @@
   "dad537d19fd2b20d": [["free"], " free of ", ["total"]],
   "5e392fe6184a9cfd": [["percent"], "% used"],
   "41301931ddd142c7": [["used"], " of ", ["total"], " used, ", ["free"], " free"],
+  "a6f46b3ff310dda8": "Outputs",
+  "c491cf9bb5c4a95b": "This image has no preview yet.",
+  "f53b7ae3875b7c0f": "Outputs in earlier, unloaded history are not listed.",
   "8c4d63afc3ec27fc": "Running low on disk space",
   "efe351f7ec99eea8": "Could not read this response.",
   "15dd6ee655517763": "Could not resume speech.",

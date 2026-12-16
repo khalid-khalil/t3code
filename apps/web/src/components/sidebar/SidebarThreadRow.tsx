@@ -53,8 +53,11 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
+  CornerDownRightIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  Link2Icon,
+  NetworkIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -313,6 +316,9 @@ export function SidebarProviderStack(props: {
 }
 
 function SidebarThreadTooltip({
+  coordinatedByLabel = null,
+  coordinatesLabel = null,
+  placedUnderLabel = null,
   thread,
   project,
   projectIconFallbacks,
@@ -328,6 +334,10 @@ function SidebarThreadTooltip({
   terminalStatus,
   terminalProcessCount,
 }: {
+  coordinatedByLabel?: string | null;
+  coordinatesLabel?: string | null;
+  /** This device's display placement, never a link. */
+  placedUnderLabel?: string | null;
   thread: SidebarThreadSummary;
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
@@ -452,6 +462,24 @@ function SidebarThreadTooltip({
                 Handed off from <Var>{previousProviderNames.join(", ")}</Var>
               </T>
             </div>
+          </div>
+        ) : null}
+        {coordinatedByLabel ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <Link2Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 truncate text-foreground/75">{coordinatedByLabel}</div>
+          </div>
+        ) : null}
+        {coordinatesLabel ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <NetworkIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 truncate text-foreground/75">{coordinatesLabel}</div>
+          </div>
+        ) : null}
+        {placedUnderLabel ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <CornerDownRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 truncate text-foreground/75">{placedUnderLabel}</div>
           </div>
         ) : null}
         {terminalStatus ? (
@@ -870,6 +898,16 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
+  /** Listed right under the row it shows under in the sidebar, one step in. */
+  nested?: boolean | undefined;
+  /**
+   * The server-side coordination link, drawn as a glyph. A null title is a coordinator the list
+   * lacks. Placement on this device is display only and has no glyph, just a description.
+   */
+  coordinated?: boolean | undefined;
+  coordinatorTitle?: string | null | undefined;
+  coordinatesCount?: number | undefined;
+  placedUnderTitle?: string | null | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
   followsGroupDrag?: boolean | undefined;
   /** While this row is dragged: whether the drop puts it in a group. Null when it is not dragged. */
@@ -1144,8 +1182,29 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
+  const coordinatedByLabel = props.coordinated
+    ? props.coordinatorTitle
+      ? gt`Coordinated by ${{ title: props.coordinatorTitle }}`
+      : gt`Coordinated by another thread`
+    : null;
+  const coordinatesLabel =
+    (props.coordinatesCount ?? 0) > 0
+      ? gt`${plural(
+          { count: props.coordinatesCount ?? 0 },
+          {
+            one: part`Coordinates ${{ count: props.coordinatesCount ?? 0 }} thread`,
+            other: part`Coordinates ${{ count: props.coordinatesCount ?? 0 }} threads`,
+          },
+        )}`
+      : null;
+  const placedUnderLabel = props.placedUnderTitle
+    ? gt`Placed under ${{ title: props.placedUnderTitle }} on this device`
+    : null;
   const detailsTooltip = (
     <SidebarThreadTooltip
+      coordinatedByLabel={coordinatedByLabel}
+      coordinatesLabel={coordinatesLabel}
+      placedUnderLabel={placedUnderLabel}
       thread={checkoutThread}
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
@@ -1345,12 +1404,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     ) : null;
 
-  const accessibility = resolveSidebarRowAccessibility({
+  const baseAccessibility = resolveSidebarRowAccessibility({
     title: thread.title,
     statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
+  const accessibility = {
+    ...baseAccessibility,
+    label: [baseAccessibility.label, coordinatedByLabel, coordinatesLabel, placedUnderLabel]
+      .filter(Boolean)
+      .join(", "),
+  };
 
   // A spacer on the title's line takes the free space, so the title keeps its natural width.
   const titleStretches =
@@ -1530,6 +1595,43 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     )
   ) : null;
+
+  // Both glyphs are real server links. A placement on this device gets none.
+  const coordinationIndicator =
+    coordinatedByLabel !== null || coordinatesLabel !== null ? (
+      <>
+        {coordinatedByLabel === null ? null : (
+          <SharedTooltipTrigger
+            render={
+              <span
+                role="img"
+                aria-label={coordinatedByLabel}
+                data-testid={`sidebar-coordinated-${thread.id}`}
+                className="inline-flex shrink-0 items-center"
+              />
+            }
+            label={coordinatedByLabel}
+          >
+            <Link2Icon aria-hidden className="size-3 shrink-0 text-muted-foreground/65" />
+          </SharedTooltipTrigger>
+        )}
+        {coordinatesLabel === null ? null : (
+          <SharedTooltipTrigger
+            render={
+              <span
+                role="img"
+                aria-label={coordinatesLabel}
+                data-testid={`sidebar-coordinator-${thread.id}`}
+                className="inline-flex shrink-0 items-center"
+              />
+            }
+            label={coordinatesLabel}
+          >
+            <NetworkIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/65" />
+          </SharedTooltipTrigger>
+        )}
+      </>
+    ) : null;
 
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
@@ -1872,6 +1974,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
+          props.nested && props.dragInGroup == null && "ps-4",
           outline && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
@@ -1972,6 +2075,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleLineItems
             ) : null}
             {pinIndicator}
+            {coordinationIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
@@ -2140,6 +2244,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         "list-none py-0.5 [content-visibility:auto]",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
+        props.nested && props.dragInGroup == null && "ps-4",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
@@ -2196,6 +2301,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
               {pinIndicator}
+              {coordinationIndicator}
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>

@@ -96,6 +96,7 @@ function makeShell(input: {
   readonly creationSource?: OrchestrationV2ThreadShell["creationSource"];
   readonly lineage?: OrchestrationV2ThreadShell["lineage"];
   readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink>;
+  readonly coordination?: OrchestrationV2ThreadShell["coordination"];
   readonly status?: OrchestrationV2ThreadShell["status"];
   readonly activeRunId?: RunId | null;
 }): OrchestrationV2ThreadShell {
@@ -124,6 +125,7 @@ function makeShell(input: {
     status: input.status ?? "running",
     latestRunId: null,
     ...(input.pullRequests === undefined ? {} : { pullRequests: input.pullRequests }),
+    ...(input.coordination === undefined ? {} : { coordination: input.coordination }),
     archivedAt: null,
     deletedAt: null,
     createdAt: now,
@@ -560,6 +562,61 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           expect(missingCaller.message).toContain(`Unable to read thread ${parentThreadId}:`);
         }).pipe(Effect.provide(layer));
       }),
+  );
+
+  it.effect("readThread names a thread's coordinator, and only a listed thread has one", () =>
+    Effect.gen(function* () {
+      const coordination = { coordinatorThreadId: childThreadId, setAt: now };
+      const shells = new Map([
+        [parentThreadId, makeShell({ threadId: parentThreadId, title: "Parent", coordination })],
+        [
+          ThreadId.make("thread-mcp-orchestrator-loose"),
+          makeShell({ threadId: ThreadId.make("thread-mcp-orchestrator-loose"), title: "Loose" }),
+        ],
+        [
+          ThreadId.make("thread-mcp-orchestrator-subagent"),
+          makeShell({
+            threadId: ThreadId.make("thread-mcp-orchestrator-subagent"),
+            title: "Subagent",
+            lineage: {
+              parentThreadId: childThreadId,
+              relationshipToParent: "subagent",
+              rootThreadId: childThreadId,
+            },
+            coordination,
+          }),
+        ],
+      ]);
+      const layer = layerService({
+        getTimelinePage: () =>
+          Effect.succeed({ items: [], totalItems: 0, hasMore: false, hasEarlier: false }),
+        getThreadRecords: (threadId) =>
+          Effect.succeed(
+            makeProjection(shells.get(threadId) ?? makeShell({ threadId, title: "" })),
+          ),
+        getProjectThreadRecords: (input) =>
+          Effect.succeed(
+            makeProjection(
+              shells.get(input.threadId) ?? makeShell({ threadId: input.threadId, title: "" }),
+            ),
+          ),
+        getRunCount: () => Effect.succeed(0),
+        getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const read = (threadId: ThreadId) =>
+          service.readThread(makeScope(), { threadId }).pipe(Effect.map((result) => result.thread));
+        expect((yield* read(parentThreadId)).coordinatorThreadId).toBe(childThreadId);
+        expect(yield* read(ThreadId.make("thread-mcp-orchestrator-loose"))).not.toHaveProperty(
+          "coordinatorThreadId",
+        );
+        // A subagent can keep an old record but is never coordinated.
+        expect(yield* read(ThreadId.make("thread-mcp-orchestrator-subagent"))).not.toHaveProperty(
+          "coordinatorThreadId",
+        );
+      }).pipe(Effect.provide(layer));
+    }),
   );
 
   it.effect("readThread keeps pages compact without splitting an emoji across pages", () =>

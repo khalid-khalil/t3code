@@ -1451,3 +1451,84 @@ describe("sidebar thread hover card", () => {
     await expect.poll(() => cardLine()?.getAttribute("dir")).toBe("rtl");
   });
 });
+
+describe("sidebar coordination rows", () => {
+  const leadKey = scopedThreadKey(
+    scopeThreadRef(EnvironmentId.make("local"), ThreadId.make("thread-lead")),
+  );
+
+  function coordinationThreads(activeProject: Project) {
+    const lead = threadShell(activeProject.id, 0);
+    return {
+      lead: { ...lead, id: ThreadId.make("thread-lead"), title: "Lead thread" },
+      linked: {
+        ...threadShell(activeProject.id, 1),
+        title: "Linked worker",
+        coordination: {
+          coordinatorThreadId: ThreadId.make("thread-lead"),
+          setAt: "2026-01-01T00:00:00.000Z",
+        },
+      },
+      placed: { ...threadShell(activeProject.id, 2), title: "Placed worker" },
+    };
+  }
+
+  async function renderSidebar(
+    stack: DisposableStack,
+    threads: ReadonlyArray<EnvironmentThreadShell>,
+  ) {
+    const activeProject = project("active");
+    vi.mocked(useNowMinute).mockReturnValue("2026-01-01T00:00");
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    stack.defer(() => {
+      vi.mocked(useNowMinute).mockReset();
+      vi.mocked(useProjects).mockReset();
+      vi.mocked(useQuietThreadShells).mockReset();
+    });
+    return await render(
+      <SharedTooltipProvider>
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      </SharedTooltipProvider>,
+    );
+  }
+
+  it("marks a real coordination link with its glyph and names the coordinator", async () => {
+    using stack = new DisposableStack();
+    const { lead, linked } = coordinationThreads(project("active"));
+    await using _screen = await renderSidebar(stack, [lead, linked]);
+
+    const glyph = page.getByRole("img", { name: "Coordinated by Lead thread" });
+    await expect.element(glyph).toBeVisible();
+    await expect
+      .element(page.getByTestId(`sidebar-coordinated-${linked.id}`))
+      .toHaveAttribute("aria-label", "Coordinated by Lead thread");
+    await expect.element(page.getByRole("img", { name: "Coordinates 1 thread" })).toBeVisible();
+    await expect
+      .element(page.getByTestId(`sidebar-coordinated-${lead.id}`))
+      .not.toBeInTheDocument();
+  });
+
+  it("describes a display-only placement without the link glyph", async () => {
+    using stack = new DisposableStack();
+    const { lead, placed } = coordinationThreads(project("active"));
+    const placedKey = scopedThreadKey(scopeThreadRef(placed.environmentId, placed.id));
+    const previous = useUiStateStore.getState().sidebarDisplayParentByThreadKey;
+    stack.defer(() => useUiStateStore.setState({ sidebarDisplayParentByThreadKey: previous }));
+    useUiStateStore.getState().setSidebarDisplayParent(placedKey, leadKey);
+    await using _screen = await renderSidebar(stack, [lead, placed]);
+
+    await expect
+      .element(page.getByLabelText(/Placed under Lead thread on this device/))
+      .toBeVisible();
+    await expect
+      .element(page.getByTestId(`sidebar-coordinated-${placed.id}`))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("img", { name: /^Coordinated by/ }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByRole("img", { name: /^Coordinates / })).not.toBeInTheDocument();
+  });
+});

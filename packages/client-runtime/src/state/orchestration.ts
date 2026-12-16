@@ -93,6 +93,45 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       // A removal can also be an archive, so it only prompts a re-check.
       refreshTrigger: refreshThreadLookup,
     }),
+    /** Threads under a coordinator, settled and archived ones included; see deriveThreadCoordinationView. */
+    coordinatedThreads: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:coordinated-threads",
+      tag: ORCHESTRATION_V2_WS_METHODS.getCoordinatedThreads,
+      staleTimeMs: 30_000,
+    }),
+    /** Assignments where a thread is coordinator or child, with its wake setting. Refetched while open work remains. */
+    coordinationWork: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:coordination-work",
+      tag: ORCHESTRATION_V2_WS_METHODS.getCoordinationWork,
+      staleTimeMs: 5_000,
+      idleTtlMs: 30_000,
+    }),
+    assignCoordinationWork: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:assign-coordination-work",
+      tag: ORCHESTRATION_V2_WS_METHODS.assignCoordinationWork,
+    }),
+    setCoordinationSettings: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:set-coordination-settings",
+      tag: ORCHESTRATION_V2_WS_METHODS.setCoordinationSettings,
+    }),
+    deliverCoordinationResults: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:deliver-coordination-results",
+      tag: ORCHESTRATION_V2_WS_METHODS.deliverCoordinationResults,
+    }),
+    acknowledgeCoordinationResults: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:acknowledge-coordination-results",
+      tag: ORCHESTRATION_V2_WS_METHODS.acknowledgeCoordinationResults,
+    }),
+    cancelCoordinationWork: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:cancel-coordination-work",
+      tag: ORCHESTRATION_V2_WS_METHODS.cancelCoordinationWork,
+    }),
+    /** Claude Code's estimate of what fills a thread's context; on demand, never stored. */
+    contextBreakdown: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:context-breakdown",
+      tag: ORCHESTRATION_V2_WS_METHODS.getContextBreakdown,
+      staleTimeMs: 15_000,
+    }),
     threadLinkMetadata: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-link-metadata",
       staleTimeMs: 0,

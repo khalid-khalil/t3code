@@ -1,3 +1,4 @@
+import { threadCoordinationThreadIds } from "@t3tools/shared/threadCoordination";
 import type {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
@@ -200,6 +201,8 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "thread.fork":
     case "thread.merge_back":
       return [command.sourceThreadId, command.targetThreadId];
+    case "thread.coordination.apply":
+      return threadCoordinationThreadIds(command.changes);
   }
 }
 

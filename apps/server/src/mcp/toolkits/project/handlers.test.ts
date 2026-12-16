@@ -11,6 +11,7 @@ import {
   RunId,
   ThreadId,
   type ModelSelection,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
   type RuntimeMode,
   type ServerProvider,
@@ -22,7 +23,10 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
-import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
+import {
+  OrchestratorCommandRejectedError,
+  OrchestratorRuntimeModeAboveCeilingError,
+} from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
@@ -58,6 +62,8 @@ const clientLaunchHarness = (input: {
   readonly refusedByCeiling?: true;
   /** A thread making the call, instead of a client. */
   readonly callerThread?: OrchestrationV2ThreadShell;
+  /** Takes every command the handler dispatches itself, such as a coordination link. */
+  readonly dispatch?: ThreadManagement.ThreadManagementService["Service"]["dispatch"];
   readonly isScratchProject?: (projectId: ProjectId) => boolean;
   readonly onDeleteProject?: (projectId: ProjectId) => void;
   readonly importThread?: ThreadImportService.ThreadImportService["Service"]["importThread"];
@@ -132,6 +138,7 @@ const clientLaunchHarness = (input: {
     Effect.map(ThreadManagement.ThreadManagementService, (real) =>
       ThreadManagement.ThreadManagementService.of({
         ...real,
+        ...(input.dispatch === undefined ? {} : { dispatch: input.dispatch }),
         // A thread exists once a launch started it.
         getThreadShell: (threadId) => {
           if (threadId === input.callerThread?.id) return Effect.succeed(input.callerThread);
@@ -1037,6 +1044,122 @@ it.effect("a project read reports the automatic pull that Settings applies", () 
       const result = yield* call("t3_project_read", { projectId });
 
       expect(result.at(-1)?.result).toMatchObject({ id: projectId, autoPull: true });
+    }),
+  ),
+);
+
+it.effect(
+  "a launch with coordinate puts the new thread under the caller and replays on retry",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+        const dispatched: Array<OrchestrationV2ServerCommand> = [];
+        const callerId = ThreadId.make("thread:acme-coordinator");
+        const { projectId, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched,
+          callerThread: {
+            ...liveThreadShell(callerId),
+            projectId: ProjectId.make("project:client-target"),
+            providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+            modelSelection: {
+              instanceId: ProviderInstanceId.make("claudeAgent"),
+              model: "claude-opus",
+            },
+          },
+          dispatch: (command) =>
+            Effect.sync(() => {
+              dispatched.push(command);
+              return { sequence: dispatched.length, storedEvents: [] };
+            }),
+        });
+        const args = {
+          projectId,
+          title: "Parser",
+          message: "Build it",
+          clientRequestId: "launch-1",
+        };
+        const first = yield* call("t3_thread_launch", { ...args, coordinate: true });
+        const threadId = launched[0]?.threadId;
+        expect(first.at(-1)?.result).toMatchObject({ threadId, coordinatorThreadId: callerId });
+        expect(first.at(-1)?.result).not.toHaveProperty("coordinationError");
+        expect(dispatched[0]).toMatchObject({
+          type: "thread.coordination.apply",
+          threadId,
+          changes: [{ threadId, coordinatorThreadId: callerId, expectedCoordinatorThreadId: null }],
+          setBy: { actor: "agent", threadId: callerId },
+        });
+        yield* call("t3_thread_launch", { ...args, coordinate: true });
+        expect(dispatched).toHaveLength(2);
+        expect(dispatched[1]?.commandId).toBe(dispatched[0]?.commandId);
+
+        const plain = yield* call("t3_thread_launch", { ...args, clientRequestId: "launch-2" });
+        expect(plain.at(-1)?.result).not.toHaveProperty("coordinatorThreadId");
+        expect(dispatched).toHaveLength(2);
+      }),
+    ),
+);
+
+it.effect("a launch whose link is refused still starts the thread and says why", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const callerId = ThreadId.make("thread:acme-coordinator");
+      const { projectId, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        callerThread: {
+          ...liveThreadShell(callerId),
+          projectId: ProjectId.make("project:client-target"),
+          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          modelSelection: {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            model: "claude-opus",
+          },
+        },
+        dispatch: (command) =>
+          Effect.fail(
+            new OrchestratorCommandRejectedError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause: "Coordination would nest deeper than 3 levels.",
+            }),
+          ),
+      });
+      const result = yield* call("t3_thread_launch", {
+        projectId,
+        title: "Parser",
+        coordinate: true,
+      });
+      expect(launched).toHaveLength(1);
+      expect(result.at(-1)?.result).toMatchObject({
+        threadId: launched[0]?.threadId,
+        coordinationError: expect.stringContaining("nest deeper than 3 levels"),
+      });
+      expect(result.at(-1)?.result).not.toHaveProperty("coordinatorThreadId");
+    }),
+  ),
+);
+
+it.effect("a launch from outside a thread cannot coordinate, and says so", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const { projectId, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        dispatch: () => Effect.die("no thread to coordinate under"),
+      });
+      const result = yield* call("t3_thread_launch", {
+        projectId,
+        title: "Parser",
+        coordinate: true,
+      });
+      expect(launched).toHaveLength(1);
+      expect(result.at(-1)?.result).toMatchObject({
+        coordinationError: expect.stringContaining("calling thread"),
+      });
     }),
   ),
 );

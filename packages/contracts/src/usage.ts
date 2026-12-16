@@ -189,6 +189,31 @@ export const UsageSummary = Schema.Struct({
 });
 export type UsageSummary = typeof UsageSummary.Type;
 
+/** Token totals for one model, priced at API rates; the caller decides which usage they cover. */
+export const UsageCostEstimateRecord = Schema.Struct({
+  model: TrimmedNonEmptyString,
+  totals: UsageTokenTotals,
+});
+export type UsageCostEstimateRecord = typeof UsageCostEstimateRecord.Type;
+
+export const UsageCostEstimateInput = Schema.Struct({
+  records: Schema.Array(UsageCostEstimateRecord).check(Schema.isMaxLength(64)),
+});
+export type UsageCostEstimateInput = typeof UsageCostEstimateInput.Type;
+
+/** List-price estimates from the saved price table; never a bill, and never fetched for this read. */
+export const UsageCostEstimate = Schema.Struct({
+  pricing: UsagePricing,
+  records: Schema.Array(
+    Schema.Struct({
+      model: TrimmedNonEmptyString,
+      costUsd: Schema.Number,
+      costSource: UsageCostSource,
+    }),
+  ),
+});
+export type UsageCostEstimate = typeof UsageCostEstimate.Type;
+
 export class UsageReadError extends Schema.TaggedError<UsageReadError>()("UsageReadError", {
   reason: Schema.Literals(["scanFailed", "invalidWindow"]),
   detail: TrimmedNonEmptyString,

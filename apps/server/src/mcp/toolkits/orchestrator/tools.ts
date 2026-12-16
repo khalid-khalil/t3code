@@ -1,6 +1,12 @@
 import {
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
+  OrchestratorMcpCoordinationAssignInput,
+  OrchestratorMcpCoordinationAssignResult,
+  OrchestratorMcpCoordinationResultsInput,
+  OrchestratorMcpCoordinationResultsResult,
+  OrchestratorMcpThreadCoordinateInput,
+  OrchestratorMcpThreadCoordinateResult,
   OrchestrationV2StopWorkflowInput,
   OrchestratorMcpEnvironmentLinkInput,
   OrchestratorMcpEnvironmentLinkResult,
@@ -43,6 +49,7 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
@@ -244,7 +251,7 @@ const CreateThreadsTool = Tool.make("create_threads", {
 
 const ThreadListTool = Tool.make("t3_thread_list", {
   description:
-    "List threads newest first, in one project or with `allProjects`. Page with `cursor`.",
+    "List threads newest first, in one project or with `allProjects`. Page with `cursor`. `coordinatedBy`: only threads under that coordinator (empty if none; archived ones omitted); each thread's own coordinator is `coordinatorThreadId`.",
   parameters: OrchestratorMcpThreadListInput,
   success: OrchestratorMcpThreadListResult,
   failure: OrchestratorMcpFailure,
@@ -300,6 +307,48 @@ const ThreadSendTool = Tool.make("t3_thread_send", {
   .annotate(Tool.Title, "Send to a T3 thread")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
+
+const ThreadCoordinateTool = Tool.make("t3_thread_coordinate", {
+  description:
+    'Remove a coordination link you are part of: `unlink` a thread you coordinate, or yourself from your coordinator. A link grants no access. `link` is refused: you cannot place an existing thread. Ask the user (Thread details → Coordination, or the thread menu "Coordinate under…"), or start a new thread under you with `t3_thread_launch` `coordinate: true`. This environment only.',
+  parameters: OrchestratorMcpThreadCoordinateInput,
+  success: OrchestratorMcpThreadCoordinateResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Change a thread's coordination")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const CoordinationAssignTool = Tool.make("t3_coordination_assign", {
+  description:
+    "Assign work to a thread directly under you (its coordinator), within the limits of `t3_thread_send`. It queues after the thread's current turn and never interrupts it. The thread's final reply comes back as the result: as a message only if the user enabled wake, otherwise read it with `t3_coordination_results`. Reuse `assignmentId` to retry. This environment only.",
+  parameters: OrchestratorMcpCoordinationAssignInput,
+  success: OrchestratorMcpCoordinationAssignResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, SecureRandom.SecureRandom],
+})
+  .annotate(Tool.Title, "Assign work to a coordinated thread")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const CoordinationResultsTool = Tool.make("t3_coordination_results", {
+  description:
+    "`list` the work you assigned to threads under you, and work assigned to you, with each result (cut off at a limit; the full reply is in the thread: `t3_thread_read`). `acknowledge` finished results you coordinate once you have read them. A link grants no access. This environment only.",
+  parameters: OrchestratorMcpCoordinationResultsInput,
+  success: OrchestratorMcpCoordinationResultsResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Read coordination results")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 const ThreadWaitTool = Tool.make("t3_thread_wait", {
   description:
@@ -412,6 +461,9 @@ export const OrchestratorToolkit = Toolkit.make(
   ThreadReadTool,
   ThreadUpdateTool,
   ThreadSendTool,
+  ThreadCoordinateTool,
+  CoordinationAssignTool,
+  CoordinationResultsTool,
   ThreadWaitTool,
   ThreadInterruptTool,
   ThreadForceStopTool,

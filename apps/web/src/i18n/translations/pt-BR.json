@@ -7916,6 +7916,7 @@
   ],
   "fda0450ccea561e4": "Isso apaga permanentemente o histórico de conversa dessas threads.",
   "2f1902bea5d4da3c": "Falha ao excluir as threads",
+  "9543b8f7f70f2bdc": "Coordenação interrompida",
   "d8110806b37e275e": "Não foi possível criar a thread",
   "d83ad0e030e11756": "Projeto criado",
   "34a59f5a86403a52": "Não foi possível transformar a thread em projeto",
@@ -8413,7 +8414,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitação de alteração", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitação de alteração",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8422,7 +8427,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitações de alteração", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitações de alteração",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8677,6 +8686,9 @@
   "37217296b2d03faf": "Mover para projeto…",
   "73b1134b02efda15": "Continuar em outra máquina…",
   "be9c6f9e4e9bd781": "Transformar em projeto",
+  "853cafd56c3485dc": "Mostrar abaixo de… (este dispositivo)",
+  "ec2be878a2a6357b": "Mostrar no nível superior",
+  "ea0f55d24c4620cf": "Redefinir posição",
   "662e3aee2fab6995": "Comportamento da conclusão automática",
   "b342eb56e62beedd": "Seguir as configurações",
   "8f769eaef1b7d7e8": "Nunca",
@@ -10543,6 +10555,9 @@
   "0e88ab9f5175886c": [["item"], " solto em ", ["target"], "."],
   "01c4c228140e4c4d": ["Mover ", ["name"]],
   "3ed9c97f8d57c3ee": "Detalhes da thread",
+  "b8cac8f6837f6c48": "Detalhamento",
+  "4663ac5032e062ab": "O Claude ainda não informou o que preenche o contexto desta sessão. Ele responde enquanto a sessão estiver aberta.",
+  "f338c37346fa29aa": [["provider"], " não informa o que preenche seu contexto."],
   "43c5fbd02c6f330a": "Mostrar menos",
   "28d123ab4d64cf98": [
     "Mostrar mais ",
@@ -10551,6 +10566,42 @@
       "v": "v"
     }
   ],
+  "df31314745d41230": "A coordenação não foi alterada",
+  "8ccd591b1f23a1b8": "Alteração de coordenação desfeita",
+  "b462039a1e2ea83d": "Resultado enviado ao coordenador",
+  "92f8d468850828dd": "O resultado não foi enviado",
+  "950f513ac78b5e2e": "O resultado não foi marcado como lido",
+  "481dc907b6d44adf": "O trabalho não foi cancelado",
+  "08372bfbfc6bdc0b": "A configuração não foi salva",
+  "f94519fd78d083d2": "Alterar…",
+  "54b133bcd69da7ad": ["Vinculada por você ", ["when"]],
+  "a6b689215476ba99": ["Vinculada por um agente ", ["when"]],
+  "de8c7f815f87ec4f": ["Vinculada pelo agente ", ["title"], " ", ["when"]],
+  "968061b7f0ef1da1": ["Coordenação · ", ["count"], " novos"],
+  "dc7a4e66f1716fa4": "Coordenação",
+  "55508447959290d0": ["Não foi possível carregar a coordenação. ", ["reason"]],
+  "22e18a62399d020f": "Coordenador",
+  "5d0731f2eb87f76a": "Cadeia de coordenação",
+  "93634c1ac8305950": "Outra thread",
+  "e54d8bccd1678810": "Outra thread, indisponível",
+  "75cab28b162da3e8": ["Coordenada por ", ["title"]],
+  "6149784c6bed8764": "Coordenada por outra thread",
+  "58858cb74fe0bb3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Coordena ", ["count"], " thread"],
+        "other": ["Coordena ", ["count"], " threads"]
+      }
+    ]
+  ],
+  "6a7d1a27a646c0d1": ["Colocada abaixo de ", ["title"], " neste dispositivo"],
+  "d1b551cab1c69029": "Coordenar sob…",
+  "828ab347962895de": "Parar coordenação",
+  "f18627256a900579": "Threads coordenadas",
+  "14553b1ed5d29e15": [["count"], " em aberto"],
+  "0475363ab0dea4b0": "Novo",
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
   "0d98ad687ea383e8": [
     [
@@ -10568,6 +10619,9 @@
   "6db1a671fe0d556c": "Carga da máquina",
   "a249c54a2e2de3b4": "CPU",
   "15166c1be00d83be": "Indisponível",
+  "514fb0e3d09c5d69": ["Estimativa desatualizada de ", ["time"]],
+  "2c99eb7d7627c440": ["Estimado pelo Claude Code às ", ["time"]],
+  "ab7bc0bfae8b165f": "Detalhamento do contexto estimado pelo Claude Code",
   "9086c514bf648d6b": [
     [
       "count",
@@ -10733,6 +10787,32 @@
   ],
   "159ddd0d146a0f22": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito. Clique para parar.",
   "1cbc8b5db51b4c77": "Mesclar",
+  "746f47c3588e9f3a": "Provedor desconhecido",
+  "120e4422fb42a3e9": "Este provedor",
+  "bc1d995674a0d192": "Vai tentar retomar",
+  "cfe19ada5b4ba934": "Nova sessão com resumo",
+  "bec0ce02dbe320ab": "Começa do zero",
+  "4487a1165823ae73": "Provedor indisponível",
+  "1e0fe338f70056cc": "Sessão encerrada",
+  "a5bbe5508e7b11a9": "Pode não retomar",
+  "e4b128b84298b7fc": "Nenhuma sessão ainda",
+  "8885656838742a3e": "Os registros do T3 apontam para uma sessão do provedor que a próxima mensagem pode retomar. O T3 não verificou se o provedor ainda a tem.",
+  "cd73c8534f3a0337": "A próxima mensagem inicia outra sessão do provedor e passa a ela um resumo desta.",
+  "a8c3641d2ee2ecdf": "/clear está ativado: a próxima mensagem começa sem a conversa anterior.",
+  "4deb925760f39e5f": [
+    ["provider"],
+    " está desativado ou indisponível, então a sessão só pode ser retomada quando ele voltar."
+  ],
+  "3051889519ba70ec": "A sessão do provedor foi fechada. A próxima mensagem inicia uma nova.",
+  "4f9c70703a4ed4d7": "A última sessão do provedor terminou com um erro. Se ela será retomada é decidido quando o próximo turno começar.",
+  "43513ab36d9a3b17": "Nenhuma sessão do provedor foi iniciada para esta thread ainda.",
+  "24f629a93672a30b": "Nenhum turno ainda",
+  "525ec0d650c9b405": ["Provavelmente ativo até cerca de ", ["time"]],
+  "1fd881edbf4baf6f": ["Parcialmente ativo até cerca de ", ["time"]],
+  "b3dbe79160fe236e": ["Expira por volta de ", ["time"]],
+  "3cf7aae93940c0b5": "Provavelmente expirado",
+  "bccf6145d00a9195": "Não usado pela próxima mensagem",
+  "1853dd60f06f1a58": "Não se aplica: novo modelo",
   "9f6da3c4955bdd3a": "Não iniciada",
   "8e87a705b94895b2": "Em andamento",
   "923f23c203c37117": "Tarefas",
@@ -10895,6 +10975,10 @@
   "649cf2b56d20bc6c": "Os repositórios aparecem aqui quando esta thread os altera.",
   "712008dc3d24f18f": "Esta thread ainda não tem worktrees de repositório.",
   "97979066245a093e": ["Mostrar mais ", ["count"]],
+  "04da0efe13a35749": ["Trabalho · ", ["count"], " não lidos"],
+  "53f9c8e2d790a3a5": "Trabalho",
+  "ef8de3b2589b23d5": "Só o trabalho mais recente é listado.",
+  "263b9c6c5d263394": "Parar coordenação",
   "04abeda4a56d909d": "Outros repositórios...",
   "320889a026aa8c2a": ["Adicionando um worktree de ", ["name"], "..."],
   "e89974d6fdbe5552": "Remover desta thread",
@@ -11011,6 +11095,7 @@
   "e294915783acc627": "Falha na chamada de ferramenta",
   "8ecb601325fea12b": ["Abrir ", ["title"]],
   "bbe34284050132a0": "Abrir a thread criada",
+  "865bf16c4c493a14": "Abrir thread coordenada",
   "8fb2556815ae2a75": "Abrir a thread do subagente",
   "d75cf9ecf4f0be12": [
     {
@@ -11387,7 +11472,10 @@
   "aa3c0b142e86e0b7": "Alterações",
   "89b47ad6c14843e3": "Servidores",
   "bc3eb65b3b8e1dd9": "Linhagem",
+  "e475b278332fb3f1": "Coordenação",
+  "c68423e65a0a85b7": "Saídas",
   "ae019410a77801db": "Tarefas do agente",
+  "422d5f68437d8035": "Sessão",
   "8adb8d5bf0dd8021": "Carga da máquina",
   "65ffeb57c792abf4": "Linhagem e conversas paralelas",
   "be81ceabbb653b72": ["Editando ", ["label"]],
@@ -12189,6 +12277,17 @@
   "a7f7db481296601d": "Instaladas",
   "010a240f0d18e933": "As versões não foram verificadas.",
   "ba30007427030d21": "Nenhum",
+  "43f48f300a69c922": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa em segundo plano vai reportar no próximo turno."],
+        "other": [["count"], " tarefas em segundo plano vão reportar no próximo turno."]
+      }
+    ]
+  ],
+  "7ccc7f7b29d2b8a3": "Nenhuma tarefa em segundo plano em execução.",
   "4c34950054e6bfaf": "Escala de cinza",
   "4616108b82f69568": "Vermelho / verde (protanopia)",
   "1d1ad81fc523bcc6": "Verde / vermelho (deuteranopia)",
@@ -12240,6 +12339,21 @@
   "b4a42c255cfd77b7": "Texto do alerta",
   "e17631514b1249e7": "Enviar",
   "abf353ad9fc0ef97": "Desconhecido",
+  "7092c869d17314a7": [["percent"], "% de acerto no último turno"],
+  "86a6975200a5ecd3": "Estimado pela duração do cache informada na última requisição, contada a partir do início da resposta, então a expiração real é um pouco antes. Não verificado com o provedor.",
+  "7ea33bdb2ab73796": "A próxima mensagem vai para uma nova sessão do provedor, que começa sem este cache.",
+  "abbe871633ea840d": "A próxima mensagem usa um modelo diferente, que não pode ler o cache deste modelo.",
+  "22de4efd1389c6bd": "A última requisição não gravou nenhuma entrada nova no cache, então nenhuma duração foi informada. Ler o cache o renova, mas o T3 não sabe por quanto tempo.",
+  "0f8b957cb48a49a9": [
+    ["provider"],
+    " informa acertos de cache, não por quanto tempo mantém um cache."
+  ],
+  "d576013a3e7faad3": [
+    "As definições de ferramentas ficam em cache por 5 minutos; depois disso, só o resto do prompt continua em cache, até cerca de ",
+    ["time"],
+    "."
+  ],
+  "7bdbf6671e6d62b8": "As definições de ferramentas ficaram em cache por 5 minutos e expiraram. O resto do prompt ainda pode estar em cache.",
   "0765135698602fa1": "Latitude",
   "36a71e4aa21e0b7a": "Longitude",
   "90487122b9954f87": "Local predefinido",
@@ -13627,7 +13741,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quer mesclar em ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quer mesclar em ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Não foi possível salvar o acesso dos mantenedores",
   "0132728080519974": [
     "Falha ao copiar o link ",
@@ -15279,7 +15403,14 @@
   "90084d8fffa782d8": "Vinculado por você",
   "d7ed527e069220cf": "Criado a partir desta thread",
   "8f6d43742110dd63": "Vinculado pelo agente",
-  "a3d03da7c8b9912e": ["vinculado", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculado",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrado na pilha",
   "edd5611a96a67013": "Dispensado",
   "3d6039f3e56f6448": "Aguardando o estado do host",
@@ -15312,10 +15443,24 @@
   "5f029a6440de2840": "Itens vinculados indisponíveis",
   "f4c3f09d10b451b3": "O ambiente da thread não está disponível.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculado"], "other": [["count"], " vinculados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculado"],
+        "other": [["count"], " vinculados"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " aberto"], "other": [["count"], " abertos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aberto"],
+        "other": [["count"], " abertos"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito",
   "15a560968264b0ed": "Abrir",
@@ -16004,7 +16149,16 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -17974,6 +18128,7 @@
   "6d08f0285e2bbf34": "Adicionar pasta",
   "b7820a37d8ff1918": "Os repositórios dentro desta pasta fazem parte do projeto assim que estão lá. Adicione uma pasta para trazer um de outro lugar.",
   "111a44209dc6e701": "Remover",
+  "449fd7f3be0cec54": "Atribuir trabalho…",
   "daafb41c2b3c066f": "No arquivo de workspace",
   "2c5c798252f91fdc": "Adicionar",
   "7e4d1ce9725c2327": "Rastreie um repositório ou uma pasta em qualquer lugar da máquina deste projeto.",
@@ -18514,6 +18669,34 @@
   "8d60a0a27c146cab": "Ocioso",
   "2cca418a60f63106": "Ativo",
   "e55b6868eba798d4": "Sessão",
+  "9748879122572bcc": "Retomar",
+  "ef2a40101aaca75f": "Cache do prompt",
+  "1e376e401c003674": ["O último turno leu ", ["percent"], "% da entrada do cache."],
+  "7660a668ac953dd8": "Os provedores não oferecem forma de manter um cache ativo sem enviar um turno.",
+  "e05c0a82dfbc26f2": "Tokens",
+  "48dac8c3a249d8b8": [["count"], " tokens nos turnos do provedor desta thread"],
+  "7b886f2a7301dcf0": ["Entrada: ", ["count"]],
+  "88952d77c5e2ac49": ["Leituras de cache: ", ["count"]],
+  "4127148813794b6a": ["Gravações de cache: ", ["count"]],
+  "77788154c2358e18": ["Saída: ", ["count"], ", ", ["reasoning"], " de raciocínio"],
+  "0a632e1e038aa79d": ["Saída: ", ["count"]],
+  "cc6a8fc4f6f7c5ce": ["Subagentes e compactação: ", ["count"]],
+  "85085a45ba1a5b86": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " turno informou o uso só em parte, então o total é um mínimo."],
+        "other": [["count"], " turnos informaram o uso só em parte, então o total é um mínimo."]
+      }
+    ]
+  ],
+  "88115a8da0bbd620": "Tarefas delegadas são contadas nas próprias threads.",
+  "1fc8392dd073676d": "Equivalente em API",
+  "2617c162c48694c2": ["Equivalente em API, ", ["provider"]],
+  "06c23b47564ff401": "Custo est.",
+  "e246e4cd768107f8": ["Custo est., ", ["provider"]],
+  "5b94ee79cfc2f548": "…",
   "b0e31fd17b86d6cb": "Suspenso",
   "9119efe941b9fc8c": "Bloqueado",
   "70088606cb5fb2ec": "Desbloqueado",
@@ -18743,6 +18926,11 @@
   "1c4e8f979f5fe1f0": "Aguardando",
   "9eef6c4b1c023fee": ["Ativar ", ["title"]],
   "8e922e5211799412": ["Ações de ", ["title"]],
+  "44c264761a6fe354": [
+    "Só as ",
+    ["count"],
+    " threads coordenadas com atividade mais recente são listadas."
+  ],
   "8b56e0605e19e3dc": "Execução agendada",
   "f0d49fad92e40d2e": "Prompt enviado ao agente",
   "bb1b44f68d7576b1": "Execução agendada para quando a janela fechar; nenhuma execução iniciada ainda.",
@@ -18779,6 +18967,14 @@
   "1a1bbef01a4c2aaf": "Destino",
   "5c4e7c23312b0d86": "Thread de destino",
   "8b479a8cc85ec5d8": "Pesquisar threads",
+  "d20da971fb713edd": "Pesquisar por thread ou projeto",
+  "d894cde1498c46ea": "Coordenadores",
+  "fbee426040e2ffd7": "Coordenar sob…",
+  "414812051fc842dc": "O coordenador pode ver o status desta thread, atribuir trabalho a ela e receber os resultados. Ele não ganha nenhum acesso extra.",
+  "7fe6174528517fe2": "Nenhuma thread pode liderar esta.",
+  "3d9b354325f8f174": "Nenhuma thread corresponde.",
+  "a806a4f2256cc549": "A thread escolhida não corresponde a esta pesquisa. Limpe a pesquisa para usá-la.",
+  "ecc1acfa4377221d": "Coordenar",
   "93b04434101c9bf1": "Pesquisar em todas as threads...",
   "541e21fa1e96b792": "A tarefa agendada está incompleta",
   "e27927a14d0cbb8a": "Adicione um título, um prompt, um projeto e um modelo.",
@@ -22147,6 +22343,28 @@
   "2bebb2c9c65ced7b": "O T3 Code não consegue mostrar os limites das conexões do ChatGPT. Veja seu uso no ChatGPT ou use um login de assinatura do Codex CLI para ver os limites aqui.",
   "d57eef71f53204b9": "Custo",
   "794c799ae95f95cd": "Sem preço",
+  "c947d7d795dc4962": "Não é uma cobrança. Sua assinatura cobre estas requisições.",
+  "a852710b37694f6f": "Uma estimativa mínima a preço de tabela, não uma cobrança.",
+  "3887b3b12d467fe5": [
+    "Não é uma cobrança. O uso do ",
+    ["provider"],
+    " é coberto pela sua assinatura; este é o mínimo que os mesmos tokens custariam a preço de tabela da API."
+  ],
+  "55940517901a8fe8": [
+    "O mínimo que o uso do ",
+    ["provider"],
+    " custaria a preço de tabela da API. O que você paga é a fatura do seu provedor."
+  ],
+  "f82077359c92c0e4": [
+    "O mínimo que o uso do ",
+    ["provider"],
+    " custaria a preço de tabela da API. O T3 não sabe como este login é cobrado."
+  ],
+  "e7f0fabac8aeca6a": "Nenhum preço salvo para estes modelos. Abra Uso para carregar os preços.",
+  "76418a9e7f8c323b": [["count"], " tokens não puderam ser precificados e ficaram de fora."],
+  "4c81d7518ae94421": "Um limite mínimo: sobretaxas de contexto longo e de prioridade ficam de fora, e toda gravação de cache é cobrada pela tarifa de 5 minutos.",
+  "15d8d7fd143ce261": ["Preços salvos em ", ["date"], "."],
+  "44bfdd02a7acc42e": "Segundo plano",
   "f22f04439026c7a9": "Tokens",
   "ccc3d1ee721610e0": "Por 1M de tokens",
   "d2ab31a194e6bdba": "Acerto de cache",
@@ -22587,6 +22805,9 @@
   "b64bad46b0393fcc": "ler a execução",
   "8779da9f65deb1b4": "filtrar",
   "115c69de3202f664": "Abrir",
+  "3cd6fc461b6d28f1": "Acordar esta thread quando chegar um resultado",
+  "cc2b76d414d1d099": "Desligado: os resultados aguardam aqui e nas ferramentas de coordenação. Ligado: cada resultado é enviado como mensagem, e uma thread ocupada o recebe após o turno atual.",
+  "91a2b75d2ecaee0f": "A coordenação permite que uma thread acompanhe outras e envie trabalho para elas. Coloque esta thread sob um coordenador, ou escolha Coordenar sob… no menu de uma thread para colocar outra thread sob ela. Um vínculo nunca dá a uma thread acesso aos arquivos ou ferramentas de outra.",
   "a7cada74ffde72c4": [
     [
       "count",
@@ -22826,6 +23047,55 @@
   "819c3ca502415a0b": "O ambiente local está desativado.",
   "79183ccad52902e4": "Entrada do terminal",
   "44d5235a44eca3e1": "Histórico de rolagem do terminal",
+  "fd43fa1e4fcb7dd9": "Essa thread não está mais diretamente sob este coordenador. Atualize e tente de novo.",
+  "87d5c463ae04f8b0": "O trabalho não foi enviado. Verifique a conexão e tente de novo.",
+  "fc154a9327c7c0aa": "A thread recusou o trabalho. Verifique as configurações dela e tente de novo.",
+  "1cd4da0aaf878629": [
+    ["title"],
+    " envia estas instruções para a thread escolhida. A resposta final da thread volta como resultado. Isso não dá a nenhuma das threads acesso à outra."
+  ],
+  "4e05d813f70ab25c": "Essa thread não está mais diretamente sob este coordenador. Feche isto e escolha outra thread.",
+  "dd31d135d000310a": ["Enviando para ", ["title"]],
+  "cfe701bfb53622fa": "Diga o que fazer e como é um bom resultado.",
+  "854e2dec6a312278": ["As instruções têm ", ["length"], " caracteres. O limite é ", ["max"], "."],
+  "585aa07303f8d01f": ["Até ", ["max"], " caracteres."],
+  "3c1b66a2c683daa3": "Enviar",
+  "974a04ffb0b75168": "Atribuir trabalho",
+  "56a6cea252256bc1": "Enviar para",
+  "d4b3fe97dd0501a8": "Instruções",
+  "5c592e35fadf7c09": "outra thread",
+  "2d342b12a8d36f3f": ["Para ", ["title"]],
+  "c9df08728253b5a8": ["De ", ["title"]],
+  "8bcb2174415df170": "Resultado",
+  "91129eae4b4e5453": "Este resultado foi encurtado. A resposta completa está na thread.",
+  "955bc6cad21b056a": "Cancelado antes de começar.",
+  "af7a7de2d3f10dff": "A execução da thread foi cancelada.",
+  "0b3fb813370da429": "O resultado volta para cá quando o trabalho terminar.",
+  "32a073a8adcd0d20": "O resultado não foi enviado ao coordenador.",
+  "83c62324698dd3be": ["Enviado ao coordenador ", ["when"], "."],
+  "308dd63aed1c3740": "Marcado como lido.",
+  "a1643f381aed9651": "Mostrar texto completo",
+  "be9ed39d6362db57": "Trabalho de coordenação",
+  "30c63cadd5703cdb": "Enviar resultado ao coordenador",
+  "661d217e254bf7b9": "Marcar como lido",
+  "1466df2c5a758e50": "Pare a thread para cancelar o trabalho em execução",
+  "d0c5ee9495f65e6f": "Na fila",
+  "638f1b4ffe5821a1": "Em execução",
+  "826402046f290ebf": "Concluído",
+  "886ed4fe3d654fc6": "Falhou",
+  "c7385b831e124c4d": "Interrompido",
+  "482bdbaefb0fca70": "Cancelado",
+  "1906b580fc086ade": "Conectando",
+  "3141f3f95751ddcc": "Reconectando",
+  "a16df4c66580e3f6": "Offline",
+  "f6a43bc42835c997": "Precisa de aprovação",
+  "e43506eb6b18bd46": "Precisa de resposta",
+  "9b287a850d173311": "Precisa de ação",
+  "e4a29d3b2438e3d2": "Tem uma solicitação",
+  "d62427548b0fb923": "Preparando",
+  "7742cb5e4128eb27": "Limite atingido",
+  "6a77d9517e0a9989": "Ocioso",
+  "4e6f683c0905bad0": "Não carregado",
   "b10c32722fb81062": ["Slide ", ["number"]],
   "d27c0abf15356201": "Este navegador não consegue desenhar slides.",
   "687612b219717474": "Pré-visualização limitada a apresentações de 1 a 500 slides.",
@@ -23144,6 +23414,9 @@
   "dad537d19fd2b20d": [["free"], " livres de ", ["total"]],
   "5e392fe6184a9cfd": [["percent"], "% usado"],
   "41301931ddd142c7": [["used"], " de ", ["total"], " usados, ", ["free"], " livres"],
+  "a6f46b3ff310dda8": "Saídas",
+  "c491cf9bb5c4a95b": "Esta imagem ainda não tem prévia.",
+  "f53b7ae3875b7c0f": "Saídas no histórico anterior não carregado não são listadas.",
   "8c4d63afc3ec27fc": "Pouco espaço em disco",
   "efe351f7ec99eea8": "Não foi possível ler esta resposta.",
   "15dd6ee655517763": "Não foi possível retomar a leitura.",
