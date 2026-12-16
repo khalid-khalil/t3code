@@ -1,4 +1,6 @@
 {
+  "483a248f7a25377a": "Claude l’estime quand il répond. Envoyez un message dans ce fil pour le voir.",
+  "00840bed68eb50f6": "Après la prochaine réponse",
   "43f9411792813fb9": "Cliquez pour masquer ce qui le remplit",
   "3c3ec1a73922e018": "Cliquez pour voir ce qui le remplit",
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",
@@ -10602,7 +10604,6 @@
   "01c4c228140e4c4d": ["Déplacer ", ["name"]],
   "3ed9c97f8d57c3ee": "Détails du fil",
   "b8cac8f6837f6c48": "Répartition",
-  "4663ac5032e062ab": "Claude n’a pas encore indiqué ce qui remplit le contexte de cette session. Il répond tant que sa session est ouverte.",
   "f338c37346fa29aa": [["provider"], " n’indique pas ce qui remplit son contexte."],
   "43c5fbd02c6f330a": "Afficher moins",
   "28d123ab4d64cf98": [

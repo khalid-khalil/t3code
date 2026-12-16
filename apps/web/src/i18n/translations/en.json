@@ -1,4 +1,6 @@
 {
+  "483a248f7a25377a": "Claude estimates this when it replies. Send a message in this thread to see it.",
+  "00840bed68eb50f6": "After the next reply",
   "43f9411792813fb9": "Click to hide what fills it",
   "3c3ec1a73922e018": "Click to see what fills it",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
@@ -10368,7 +10370,6 @@
   "01c4c228140e4c4d": ["Move ", ["name"]],
   "3ed9c97f8d57c3ee": "Thread details",
   "b8cac8f6837f6c48": "Breakdown",
-  "4663ac5032e062ab": "Claude has not reported what fills this session's context yet. It answers while its session is open.",
   "f338c37346fa29aa": [["provider"], " does not report what fills its context."],
   "43c5fbd02c6f330a": "Show less",
   "28d123ab4d64cf98": [

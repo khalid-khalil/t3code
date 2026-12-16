@@ -85,7 +85,7 @@ export function ThreadDetailsContextWithBreakdown({
   );
 }
 
-export function ThreadDetailsContextBreakdown({
+function ThreadDetailsContextBreakdown({
   driver,
   breakdown,
   latestUsageAt = null,
@@ -106,9 +106,9 @@ export function ThreadDetailsContextBreakdown({
     const provider = providerClients.get(driver)?.label ?? driver;
     const detail =
       driver === "claudeAgent"
-        ? gt`Claude has not reported what fills this session's context yet. It answers while its session is open.`
+        ? gt`Claude estimates this when it replies. Send a message in this thread to see it.`
         : gt`${{ provider }} does not report what fills its context.`;
-    const value = driver === "claudeAgent" ? gt`Unavailable` : gt`Not reported`;
+    const value = driver === "claudeAgent" ? gt`After the next reply` : gt`Not reported`;
     return (
       <UsageRow
         label={label}

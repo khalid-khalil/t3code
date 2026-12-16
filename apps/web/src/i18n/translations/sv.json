@@ -1,4 +1,6 @@
 {
+  "483a248f7a25377a": "Claude uppskattar detta när den svarar. Skicka ett meddelande i tråden för att se det.",
+  "00840bed68eb50f6": "Efter nästa svar",
   "43f9411792813fb9": "Klicka för att dölja vad som fyller det",
   "3c3ec1a73922e018": "Klicka för att se vad som fyller det",
   "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",
@@ -10490,7 +10492,6 @@
   "01c4c228140e4c4d": ["Flytta ", ["name"]],
   "3ed9c97f8d57c3ee": "Tråddetaljer",
   "b8cac8f6837f6c48": "Fördelning",
-  "4663ac5032e062ab": "Claude har inte rapporterat vad som fyller sessionens kontext än. Den svarar medan sessionen är öppen.",
   "f338c37346fa29aa": [["provider"], " rapporterar inte vad som fyller dess kontext."],
   "43c5fbd02c6f330a": "Visa mindre",
   "28d123ab4d64cf98": [

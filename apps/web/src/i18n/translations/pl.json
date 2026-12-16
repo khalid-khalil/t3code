@@ -1,4 +1,6 @@
 {
+  "483a248f7a25377a": "Claude szacuje to, gdy odpowiada. Wyślij wiadomość w tym wątku, aby to zobaczyć.",
+  "00840bed68eb50f6": "Po następnej odpowiedzi",
   "43f9411792813fb9": "Kliknij, aby ukryć, co go wypełnia",
   "3c3ec1a73922e018": "Kliknij, aby zobaczyć, co go wypełnia",
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",
@@ -11545,7 +11547,6 @@
   "01c4c228140e4c4d": ["Przenieś: ", ["name"]],
   "3ed9c97f8d57c3ee": "Szczegóły wątku",
   "b8cac8f6837f6c48": "Podział",
-  "4663ac5032e062ab": "Claude nie zgłosił jeszcze, co wypełnia kontekst tej sesji. Odpowiada, gdy jego sesja jest otwarta.",
   "f338c37346fa29aa": [["provider"], " nie raportuje, co wypełnia jego kontekst."],
   "43c5fbd02c6f330a": "Pokaż mniej",
   "28d123ab4d64cf98": [

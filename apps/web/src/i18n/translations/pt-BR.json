@@ -1,4 +1,6 @@
 {
+  "483a248f7a25377a": "O Claude estima isso quando responde. Envie uma mensagem nesta conversa para ver.",
+  "00840bed68eb50f6": "Após a próxima resposta",
   "43f9411792813fb9": "Clique para ocultar o que o ocupa",
   "3c3ec1a73922e018": "Clique para ver o que o ocupa",
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",
@@ -10566,7 +10568,6 @@
   "01c4c228140e4c4d": ["Mover ", ["name"]],
   "3ed9c97f8d57c3ee": "Detalhes da thread",
   "b8cac8f6837f6c48": "Detalhamento",
-  "4663ac5032e062ab": "O Claude ainda não informou o que preenche o contexto desta sessão. Ele responde enquanto a sessão estiver aberta.",
   "f338c37346fa29aa": [["provider"], " não informa o que preenche seu contexto."],
   "43c5fbd02c6f330a": "Mostrar menos",
   "28d123ab4d64cf98": [

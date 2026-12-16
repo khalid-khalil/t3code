@@ -1,4 +1,6 @@
 {
+  "483a248f7a25377a": "Claude schätzt das, wenn es antwortet. Sende eine Nachricht in diesem Thread, um es zu sehen.",
+  "00840bed68eb50f6": "Nach der nächsten Antwort",
   "43f9411792813fb9": "Klicken, um die Aufschlüsselung auszublenden",
   "3c3ec1a73922e018": "Klicken, um zu sehen, was ihn füllt",
   "a412efdadf33bfca": "Dieses Modell unterstützt Audio. Du kannst Originalaudio in den Spracheinstellungen aktivieren.",
@@ -10633,7 +10635,6 @@
   "01c4c228140e4c4d": [["name"], " verschieben"],
   "3ed9c97f8d57c3ee": "Thread-Details",
   "b8cac8f6837f6c48": "Aufschlüsselung",
-  "4663ac5032e062ab": "Claude hat noch nicht gemeldet, was den Kontext dieser Sitzung füllt. Die Antwort kommt, solange die Sitzung offen ist.",
   "f338c37346fa29aa": [["provider"], " meldet nicht, was seinen Kontext füllt."],
   "43c5fbd02c6f330a": "Weniger anzeigen",
   "28d123ab4d64cf98": [

@@ -1,4 +1,6 @@
 {
+  "483a248f7a25377a": "Claude lo estima cuando responde. Envía un mensaje en este hilo para verlo.",
+  "00840bed68eb50f6": "Tras la próxima respuesta",
   "43f9411792813fb9": "Haz clic para ocultar qué lo ocupa",
   "3c3ec1a73922e018": "Haz clic para ver qué lo ocupa",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",
@@ -10525,7 +10527,6 @@
   "01c4c228140e4c4d": ["Mover ", ["name"]],
   "3ed9c97f8d57c3ee": "Detalles del hilo",
   "b8cac8f6837f6c48": "Desglose",
-  "4663ac5032e062ab": "Claude aún no ha informado de qué llena el contexto de esta sesión. Responde mientras su sesión está abierta.",
   "f338c37346fa29aa": [["provider"], " no informa de qué llena su contexto."],
   "43c5fbd02c6f330a": "Mostrar menos",
   "28d123ab4d64cf98": [

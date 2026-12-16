@@ -68,6 +68,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as CommandOutputHub from "./CommandOutputHub.ts";
+import * as ContextBreakdownStore from "./ContextBreakdownStore.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import { providerTurnCapabilities } from "./CommandPolicy.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -717,6 +718,7 @@ const make = Effect.gen(function* () {
   const legacyImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
+  const breakdownStore = yield* Effect.serviceOption(ContextBreakdownStore.ContextBreakdownStore);
   const worktreeRestore = yield* ThreadWorktreeRestore;
 
   const assertProviderInstanceEnabled: ThreadManagementServiceShape["assertProviderInstanceEnabled"] =
@@ -2289,8 +2291,21 @@ const make = Effect.gen(function* () {
     if (failures[0] !== undefined) return yield* failures[0];
   });
 
-  // On demand only, and never stored: an idle or closed session answers with nothing.
+  // Asked of the live session on demand. The last answer is kept, so an idle or restarted
+  // session shows its latest estimate instead of nothing.
   const getContextBreakdown = Effect.fn("ThreadManagement.getContextBreakdown")(function* (
+    threadId: ThreadId,
+  ) {
+    const live = yield* liveContextBreakdown(threadId);
+    if (Option.isNone(breakdownStore)) return live;
+    if (live !== null) {
+      yield* breakdownStore.value.set(threadId, live);
+      return live;
+    }
+    return yield* breakdownStore.value.get(threadId);
+  });
+
+  const liveContextBreakdown = Effect.fn("ThreadManagement.liveContextBreakdown")(function* (
     threadId: ThreadId,
   ) {
     const providerThreadId = (yield* orchestrator.getThreadShell(threadId))?.activeProviderThreadId;
