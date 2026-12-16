@@ -163,7 +163,7 @@ const ThreadLaunchWorkspaceStrategy = Schema.Union([
 const ThreadLaunchTool = Tool.make("t3_thread_launch", {
   ...shared,
   description:
-    "Create a top-level thread in its workspace before starting. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. On error or lost reply, reuse `clientRequestId`. Follow it with `t3_thread_read` or `t3_thread_wait`. Mention it with its `link`.",
+    "Create a top-level thread (with `coordinate: true`, a sub-session under yours) in its workspace before starting. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. On error or lost reply, reuse `clientRequestId`. Follow it with `t3_thread_read` or `t3_thread_wait`. Mention it with its `link`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),
@@ -205,7 +205,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     coordinate: Schema.optional(
       Schema.Boolean.annotate({
         description:
-          "Put the new thread under you as its coordinator. It grants you no access. Same environment only; on failure the thread still starts and `coordinationError` says why.",
+          "Make it a sub-session: put the new thread under you as its coordinator, nested under your thread in the user's sidebar. Use it when the user asks for sessions under this one. It grants you no access. Same environment only; on failure the thread still starts and `coordinationError` says why.",
       }),
     ),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
