@@ -5,7 +5,8 @@ export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   // Who made each link. Null on links that predate provenance, which read as the user's.
-  // Fork databases recorded this migration as 149 before upstream took that id; skip what exists.
+  // Fork databases recorded this migration as 149, then 151, before upstream took those ids; skip
+  // what exists.
   const columns = yield* sql<{ readonly name: string }>`
     SELECT name FROM pragma_table_info('orchestration_v2_thread_coordination')
   `;
