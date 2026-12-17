@@ -439,8 +439,10 @@ const migrationEntries = [
     "HomeWidgetInlineWorkOutput",
     () => import("./Migrations/149_HomeWidgetInlineWorkOutput.ts"),
   ],
-  [150, "ThreadCoordination", () => import("./Migrations/150_ThreadCoordination.ts")],
-  [151, "CoordinationWork", () => import("./Migrations/151_CoordinationWork.ts")],
+  [150, "ActiveThreadGroupIndex", () => import("./Migrations/150_ActiveThreadGroupIndex.ts")],
+  [151, "WebhookTaskDueIndex", () => import("./Migrations/151_WebhookTaskDueIndex.ts")],
+  [152, "ThreadCoordination", () => import("./Migrations/152_ThreadCoordination.ts")],
+  [153, "CoordinationWork", () => import("./Migrations/153_CoordinationWork.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
