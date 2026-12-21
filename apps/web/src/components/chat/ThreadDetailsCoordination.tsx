@@ -30,7 +30,7 @@ import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Skeleton } from "../ui/skeleton";
@@ -298,7 +298,7 @@ export function ThreadDetailsCoordination({
   const hiddenWork = allWork.length - shownWork.length;
   const changeLabel = view.coordinator === null ? gt`Coordinate under…` : gt`Change…`;
   const linkedBy = linkedByAgentThreadId(view.link?.setBy);
-  const linkedWhen = view.link ? formatRelativeTimeLabel(view.link.setAt, nowMs, m) : "";
+  const linkedWhen = view.link ? formatRelativeTimeLabel(view.link.setAt, m, nowMs) : "";
   const linkedByText =
     linkedBy === null
       ? gt`Linked by you ${{ when: linkedWhen }}`

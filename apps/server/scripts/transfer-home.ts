@@ -734,6 +734,7 @@ const NOT_IMPORTED_TABLES = new Set([
   SIDECAR_TABLE,
   "orchestration_v2_projection_turn_item_counts",
   "orchestration_v2_projection_thread_item_counts",
+  "orchestration_v2_projection_turn_item_ordinal_buckets",
   "scheduled_tasks",
   "agent_feedback",
   "orchestration_v2_thread_launch_workflows",
