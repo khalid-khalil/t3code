@@ -3,7 +3,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { useNowMinute } from "../../../hooks/useNowMinute";
-import { formatRelativeTimeLabel } from "../../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { ThreadDetailsControl } from "../ThreadDetailsControl";
 import { CoordinationStatus } from "./CoordinationStatus";
 import {
@@ -76,12 +76,12 @@ function WorkRow({
     textPreview(assignment.instructions).clipped ||
     (result !== null && textPreview(result.text).clipped);
   const counterpart = counterpartTitle ?? gt`another thread`;
-  const when = formatRelativeTimeLabel(assignment.completedAt ?? assignment.createdAt, nowMs, m);
+  const when = formatRelativeTimeLabel(assignment.completedAt ?? assignment.createdAt, m, nowMs);
   const open = isOpenAssignment(assignment);
   const sentAgo =
     assignment.deliveredAt === null
       ? ""
-      : formatRelativeTimeLabel(assignment.deliveredAt, nowMs, m);
+      : formatRelativeTimeLabel(assignment.deliveredAt, m, nowMs);
   const unread = role === "coordinator" && isUnreadResult(assignment);
 
   return (

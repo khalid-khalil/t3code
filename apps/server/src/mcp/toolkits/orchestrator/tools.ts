@@ -251,7 +251,7 @@ const CreateThreadsTool = Tool.make("create_threads", {
 
 const ThreadListTool = Tool.make("t3_thread_list", {
   description:
-    "List threads newest first, in one project or with `allProjects`. Page with `cursor`. `coordinatedBy`: only threads under that coordinator (empty if none; archived ones omitted); each thread's own coordinator is `coordinatorThreadId`.",
+    "Newest first by project or `allProjects`. `clientRequestId` finds your active launch (a miss may be in flight). `coordinatedBy`: only threads under that coordinator (empty if none); each thread's own coordinator is `coordinatorThreadId`.",
   parameters: OrchestratorMcpThreadListInput,
   success: OrchestratorMcpThreadListResult,
   failure: OrchestratorMcpFailure,
