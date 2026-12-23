@@ -117,6 +117,35 @@ export function resolveThreadListRowStatus(thread: ThreadListRowStatusInput): Th
   return hasUnseenRunFailure(thread) ? status : "ready";
 }
 
+// Lower is more urgent. A status left out, like offline, does not stand for its threads.
+const ROW_STATUS_RANK: Partial<Record<ThreadListStatus, number>> = {
+  input: 0,
+  action: 0,
+  approval: 1,
+  request: 2,
+  limited: 2,
+  failed: 3,
+  preparing: 4,
+  working: 4,
+  waiting: 5,
+};
+const UNREAD_DONE_RANK = 6;
+
+/** The thread whose row status is most urgent, the first on a tie, or null when none has one. */
+export function mostUrgentThreadStatus<T extends ThreadListRowStatusInput>(threads: readonly T[]) {
+  let best: { thread: T; status: ThreadListStatus; unread: boolean; rank: number } | null = null;
+  for (const thread of threads) {
+    const status = resolveThreadListRowStatus(thread);
+    const unread = status === "ready" && hasUnseenCompletion(thread);
+    const rank =
+      status === "ready" ? (unread ? UNREAD_DONE_RANK : undefined) : ROW_STATUS_RANK[status];
+    if (rank !== undefined && (best === null || rank < best.rank)) {
+      best = { thread, status, unread, rank };
+    }
+  }
+  return best;
+}
+
 /** Whether a row steps back visually: it is busy, or it is read and has nothing new. */
 export function shouldRecedeThreadListRow(input: {
   readonly status: ThreadListStatus;

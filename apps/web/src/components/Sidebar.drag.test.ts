@@ -470,7 +470,7 @@ describe("sidebar drag projection", () => {
       thread("x", "active"),
       thread("p", "active"),
       nested("c1"),
-      nested("c2"),
+      { kind: "thread", key: "c2", section: "active", nestedUnder: "c1" },
       thread("b", "active"),
       settledHeader,
       marker("settled-placeholder"),

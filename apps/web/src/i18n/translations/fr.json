@@ -21922,6 +21922,17 @@
   "615d2fdc0a93bb24": "Réveillé",
   "3289313a9cc92802": "Terminé",
   "915c92ecde05b381": "En attente",
+  "b0a3c394d8002b14": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Afficher ", ["count"], " fil imbriqué"],
+        "other": ["Afficher ", ["count"], " fils imbriqués"]
+      }
+    ]
+  ],
+  "7c485f9cded8b968": "Masquer les fils imbriqués",
   "231c9f85d96ddef0": ["Ticket ", ["key"], " : ", ["title"], ", ", ["state"]],
   "aa39617918698ec0": [
     [

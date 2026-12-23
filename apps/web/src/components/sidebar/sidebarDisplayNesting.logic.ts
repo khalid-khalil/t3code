@@ -1,5 +1,6 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { THREAD_COORDINATION_MAX_DEPTH } from "@t3tools/contracts";
 
 type NestableThread = Pick<
   EnvironmentThreadShell,
@@ -40,69 +41,167 @@ function sidebarDisplayParentCandidates(
 }
 
 /**
+ * Drops the links the sidebar cannot draw, so what is left is a forest of at most
+ * `THREAD_COORDINATION_MAX_DEPTH` levels: threads in a cycle all go to top level, and a thread one
+ * level too deep starts a new family there, with its own threads under it.
+ */
+function dropUndrawableLinks(parentByKey: Map<string, string>) {
+  const levels = new Map<string, number>();
+  for (const start of parentByKey.keys()) {
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let key: string | undefined = start;
+    while (key !== undefined && !levels.has(key) && !onPath.has(key)) {
+      path.push(key);
+      onPath.add(key);
+      key = parentByKey.get(key);
+    }
+    if (key !== undefined && onPath.has(key)) {
+      for (const member of path.splice(path.indexOf(key))) {
+        parentByKey.delete(member);
+        levels.set(member, 1);
+      }
+    }
+    for (const child of path.toReversed()) {
+      const parent = parentByKey.get(child);
+      const level = parent === undefined ? 1 : (levels.get(parent) ?? 1) + 1;
+      const tooDeep = level > THREAD_COORDINATION_MAX_DEPTH;
+      if (tooDeep) parentByKey.delete(child);
+      levels.set(child, tooDeep ? 1 : level);
+    }
+  }
+}
+
+/** Each thread followed by its children, siblings in the order `threads` lists them. */
+function inFamilyOrder<T extends NestableThread>(
+  threads: readonly T[],
+  parentByKey: ReadonlyMap<string, string>,
+): readonly T[] {
+  if (parentByKey.size === 0) return threads;
+  const childrenByParent = new Map<string, T[]>();
+  const roots: T[] = [];
+  for (const thread of threads) {
+    const parent = parentByKey.get(sidebarThreadKey(thread));
+    if (parent === undefined) {
+      roots.push(thread);
+      continue;
+    }
+    const siblings = childrenByParent.get(parent);
+    if (siblings) siblings.push(thread);
+    else childrenByParent.set(parent, [thread]);
+  }
+  const ordered: T[] = [];
+  const add = (thread: T) => {
+    ordered.push(thread);
+    childrenByParent.get(sidebarThreadKey(thread))?.forEach(add);
+  };
+  roots.forEach(add);
+  return ordered;
+}
+
+/**
  * Moves each thread under its first candidate parent in the same list, environment and project,
- * unless either is in a thread group. A thread with children in the list keeps its place, which
- * caps depth at 1 and stops cycles. `withParentKeys`: threads with a parent in the list, nested or
- * not. `parentKeys`: threads with children in the list.
+ * unless either is in a thread group. Every thread is listed exactly once, whatever the links say;
+ * see `dropUndrawableLinks` for the ones that cannot be drawn.
  */
 export function nestSidebarThreads<T extends NestableThread>(
   threads: readonly T[],
   displayParents: SidebarDisplayParents,
-): {
+): NestedSidebarThreads<T> {
+  const byKey = new Map(threads.map((thread) => [sidebarThreadKey(thread), thread]));
+  const parentByKey = new Map<string, string>();
+  for (const [key, thread] of byKey) {
+    if (thread.group) continue;
+    const parentKey = sidebarDisplayParentCandidates(thread, key, displayParents).find(
+      (candidate) => {
+        const parent = byKey.get(candidate);
+        return (
+          parent !== undefined &&
+          parent !== thread &&
+          !parent.group &&
+          parent.environmentId === thread.environmentId &&
+          parent.projectId === thread.projectId
+        );
+      },
+    );
+    if (parentKey !== undefined) parentByKey.set(key, parentKey);
+  }
+  dropUndrawableLinks(parentByKey);
+  return { threads: inFamilyOrder(threads, parentByKey), parentByKey };
+}
+
+export interface NestedSidebarThreads<T> {
   readonly threads: readonly T[];
   readonly parentByKey: ReadonlyMap<string, string>;
-  readonly withParentKeys: ReadonlySet<string>;
-  readonly parentKeys: ReadonlySet<string>;
-} {
-  const keyOf = new Map<T, string>();
-  const byKey = new Map<string, T>();
-  for (const thread of threads) {
-    const key = sidebarThreadKey(thread);
-    keyOf.set(thread, key);
-    byKey.set(key, thread);
+}
+
+/** How many rows a row is nested under, 0 at top level. */
+export function sidebarRowDepth(key: string, parentByKey: ReadonlyMap<string, string>): number {
+  let depth = 0;
+  for (let parent = parentByKey.get(key); parent !== undefined; parent = parentByKey.get(parent)) {
+    depth += 1;
   }
-  const keyFor = (thread: T) => keyOf.get(thread) ?? sidebarThreadKey(thread);
-  const parentOf = (thread: T): T | null => {
-    if (thread.group) return null;
-    for (const key of sidebarDisplayParentCandidates(thread, keyFor(thread), displayParents)) {
-      const parent = byKey.get(key);
-      if (
-        parent &&
-        parent !== thread &&
-        !parent.group &&
-        parent.environmentId === thread.environmentId &&
-        parent.projectId === thread.projectId
-      )
-        return parent;
-    }
-    return null;
-  };
-  const childrenByParent = new Map<T, T[]>();
+  return depth;
+}
+
+/** A row with nested rows. `hiddenThreads` has every descendant a folded row hides. */
+export interface SidebarRowFold<T> {
+  readonly folded: boolean;
+  readonly hiddenThreads: readonly T[];
+}
+
+/**
+ * The rows to draw for `listed`, some or all of a section's nested threads, once the parents in
+ * `foldedKeys` hide their descendants. The open thread, `keepKey`, stays under the folded row, so
+ * the user can see where they are. A row with an unlisted parent goes under its nearest listed
+ * ancestor.
+ */
+export function foldSidebarThreads<T extends NestableThread>(input: {
+  readonly section: NestedSidebarThreads<T>;
+  readonly listed: readonly T[];
+  readonly foldedKeys: ReadonlySet<string>;
+  readonly keepKey: string | null;
+}): NestedSidebarThreads<T> & { readonly folds: ReadonlyMap<string, SidebarRowFold<T>> } {
+  const { section, listed, foldedKeys, keepKey } = input;
+  const folds = new Map<string, { readonly folded: boolean; readonly hiddenThreads: T[] }>();
+  if (section.parentByKey.size === 0) {
+    return { threads: listed, parentByKey: section.parentByKey, folds };
+  }
+  const listedKeys = new Set(listed.map(sidebarThreadKey));
   const parentByKey = new Map<string, string>();
-  const withParentKeys = new Set<string>();
-  const parents = new Set<T>();
-  for (const thread of threads) {
-    const parent = parentOf(thread);
-    if (parent !== null) parents.add(parent);
+  const hiddenKeys = new Set<string>();
+  for (const thread of section.threads) {
+    const key = sidebarThreadKey(thread);
+    let nearest: string | undefined;
+    let foldedUnder: string | undefined;
+    for (
+      let parent = section.parentByKey.get(key);
+      parent !== undefined;
+      parent = section.parentByKey.get(parent)
+    ) {
+      if (!listedKeys.has(parent)) continue;
+      nearest ??= parent;
+      if (foldedKeys.has(parent)) foldedUnder = parent;
+    }
+    if (foldedUnder !== undefined) {
+      const fold = folds.get(foldedUnder) ?? { folded: true, hiddenThreads: [] };
+      folds.set(foldedUnder, fold);
+      if (key === keepKey && listedKeys.has(key)) {
+        parentByKey.set(key, foldedUnder);
+      } else {
+        fold.hiddenThreads.push(thread);
+        hiddenKeys.add(key);
+      }
+    } else if (nearest !== undefined && listedKeys.has(key)) {
+      parentByKey.set(key, nearest);
+      if (!folds.has(nearest)) folds.set(nearest, { folded: false, hiddenThreads: [] });
+    }
   }
-  for (const thread of threads) {
-    const parent = parentOf(thread);
-    if (parent !== null) withParentKeys.add(keyFor(thread));
-    // One level: a thread with children of its own stays in place so its group stays together.
-    if (parent === null || parents.has(thread)) continue;
-    const children = childrenByParent.get(parent);
-    if (children) children.push(thread);
-    else childrenByParent.set(parent, [thread]);
-    parentByKey.set(keyFor(thread), keyFor(parent));
-  }
-  const parentKeys = new Set([...parents].map(keyFor));
-  if (parentByKey.size === 0) return { threads, parentByKey, withParentKeys, parentKeys };
-  const ordered: T[] = [];
-  for (const thread of threads) {
-    if (parentByKey.has(keyFor(thread))) continue;
-    ordered.push(thread, ...(childrenByParent.get(thread) ?? []));
-  }
-  return { threads: ordered, parentByKey, withParentKeys, parentKeys };
+  const shown =
+    hiddenKeys.size === 0
+      ? listed
+      : listed.filter((thread) => !hiddenKeys.has(sidebarThreadKey(thread)));
+  return { threads: inFamilyOrder(shown, parentByKey), parentByKey, folds };
 }
 
 /** A section's keys in drop-planning order: nested rows hold no place, except `keep`. */
@@ -116,8 +215,8 @@ export function sidebarOrderKeys(
 
 /**
  * The threads "Show under…" offers: others in the thread's list, environment and project, newest
- * first. A thread with children keeps its place and gets none. A target needs no parent in the
- * list, or children of its own, so it stays in place and is never pulled out from its coordinator.
+ * first. A target needs room below it for the thread and everything nested under it, and is never
+ * one of those nested threads.
  */
 export function sidebarShowUnderCandidates<
   T extends NestableThread & Pick<EnvironmentThreadShell, "updatedAt">,
@@ -128,18 +227,32 @@ export function sidebarShowUnderCandidates<
   readonly limit?: number;
 }): T[] {
   const { threads, threadKey } = input;
-  const { withParentKeys, parentKeys } = nestSidebarThreads(threads, input.displayParents);
+  const { parentByKey } = nestSidebarThreads(threads, input.displayParents);
   const thread = threads.find((entry) => sidebarThreadKey(entry) === threadKey);
-  if (!thread || thread.group || parentKeys.has(threadKey)) return [];
+  if (!thread || thread.group) return [];
+  const descendants = new Set<string>();
+  let levelsBelow = 0;
+  for (const key of parentByKey.keys()) {
+    let level = 0;
+    for (let at: string | undefined = key; at !== undefined; at = parentByKey.get(at)) {
+      if (at === threadKey && level > 0) {
+        descendants.add(key);
+        levelsBelow = Math.max(levelsBelow, level);
+        break;
+      }
+      level += 1;
+    }
+  }
   return threads
     .filter((entry) => {
       const key = sidebarThreadKey(entry);
       return (
         key !== threadKey &&
-        (!withParentKeys.has(key) || parentKeys.has(key)) &&
+        !descendants.has(key) &&
         !entry.group &&
         entry.environmentId === thread.environmentId &&
-        entry.projectId === thread.projectId
+        entry.projectId === thread.projectId &&
+        sidebarRowDepth(key, parentByKey) + 2 + levelsBelow <= THREAD_COORDINATION_MAX_DEPTH
       );
     })
     .toSorted((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))

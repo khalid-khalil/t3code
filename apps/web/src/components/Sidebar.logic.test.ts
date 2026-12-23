@@ -1160,18 +1160,22 @@ describe("nested rows in drag and drop", () => {
     { key: "P" },
     { key: "C1", nestedUnder: "P" },
     { key: "C2", nestedUnder: "P" },
+    { key: "D", nestedUnder: "C2" },
     { key: "B" },
     { key: "X" },
   ];
   const activeItems = list([], active);
   const current = { pinned: [], active: roots(active) };
 
-  it("drops after a two-child block, from above and from below, writing one key", () => {
+  it("drops after a three-level block, from above and from below, writing one key", () => {
     // From above over the last child, and from below over the first: both land after the block.
     expect(written(plan(activeItems, "A", "C2", { active: activeKeys }, current))).toEqual([
       { id: "A", orderKey: "e" },
     ]);
     expect(written(plan(activeItems, "X", "C1", { active: activeKeys }, current))).toEqual([
+      { id: "X", orderKey: "e" },
+    ]);
+    expect(written(plan(activeItems, "X", "D", { active: activeKeys }, current))).toEqual([
       { id: "X", orderKey: "e" },
     ]);
   });

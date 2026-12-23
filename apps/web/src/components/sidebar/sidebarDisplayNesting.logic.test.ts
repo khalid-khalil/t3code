@@ -3,8 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   deriveSidebarRowRelations,
+  foldSidebarThreads,
   nestSidebarThreads,
   sidebarOrderKeys,
+  sidebarRowDepth,
   sidebarShowUnderCandidates,
   type SidebarDisplayParents,
 } from "./sidebarDisplayNesting.logic";
@@ -52,6 +54,9 @@ function nest(threads: ReturnType<typeof thread>[], displayParents: SidebarDispl
   return {
     order: result.threads.map((entry) => entry.id as string),
     nested: [...result.parentByKey.keys()].toSorted(),
+    outline: result.threads.map(
+      (entry) => "  ".repeat(sidebarRowDepth(key(entry.id), result.parentByKey)) + entry.id,
+    ),
   };
 }
 
@@ -64,7 +69,7 @@ describe("nestSidebarThreads", () => {
         thread("parent"),
         thread("child-a", { coordinator: "parent" }),
       ]),
-    ).toEqual({
+    ).toMatchObject({
       order: ["other", "parent", "child-b", "child-a"],
       nested: [key("child-a"), key("child-b")],
     });
@@ -75,7 +80,7 @@ describe("nestSidebarThreads", () => {
       nest([thread("a"), thread("b"), thread("child", { coordinator: "a" })], {
         [key("child")]: key("b"),
       }),
-    ).toEqual({ order: ["a", "b", "child"], nested: [key("child")] });
+    ).toMatchObject({ order: ["a", "b", "child"], nested: [key("child")] });
     expect(
       nest([thread("a"), thread("child"), thread("b")], { [key("child")]: key("b") }).order,
     ).toEqual(["a", "b", "child"]);
@@ -86,7 +91,7 @@ describe("nestSidebarThreads", () => {
       nest([thread("parent"), thread("x"), thread("child", { coordinator: "parent" })], {
         [key("child")]: null,
       }),
-    ).toEqual({ order: ["parent", "x", "child"], nested: [] });
+    ).toMatchObject({ order: ["parent", "x", "child"], nested: [] });
   });
 
   it("leaves rows in place for stale choices and parents outside the list", () => {
@@ -96,7 +101,7 @@ describe("nestSidebarThreads", () => {
       thread("other-project", { project: "project-2" }),
       thread("c"),
     ];
-    expect(nest(threads, { [key("c")]: key("missing"), [key("gone")]: key("a") })).toEqual({
+    expect(nest(threads, { [key("c")]: key("missing"), [key("gone")]: key("a") })).toMatchObject({
       order: ["a", "b", "other-project", "c"],
       nested: [],
     });
@@ -105,40 +110,52 @@ describe("nestSidebarThreads", () => {
   it("ignores self-links and cycles, within and across sources", () => {
     expect(nest([thread("a", { coordinator: "a" })]).nested).toEqual([]);
     expect(nest([thread("a")], { [key("a")]: key("a") }).nested).toEqual([]);
-    expect(nest([thread("a", { coordinator: "b" }), thread("b", { coordinator: "a" })])).toEqual({
+    expect(
+      nest([thread("a", { coordinator: "b" }), thread("b", { coordinator: "a" })]),
+    ).toMatchObject({
       order: ["a", "b"],
       nested: [],
     });
     expect(
       nest([thread("a"), thread("b", { coordinator: "a" })], { [key("a")]: key("b") }),
-    ).toEqual({ order: ["a", "b"], nested: [] });
+    ).toMatchObject({ order: ["a", "b"], nested: [] });
     expect(
       nest([thread("a", { coordinator: "c" }), thread("b"), thread("c")], {
         [key("b")]: key("a"),
         [key("c")]: key("b"),
       }),
-    ).toEqual({ order: ["a", "b", "c"], nested: [] });
+    ).toMatchObject({ order: ["a", "b", "c"], nested: [] });
   });
 
-  it("nests one level deep, keeping a section coordinator in place with its threads", () => {
-    // root > section > leaf: the section has threads of its own, so it stays put and they nest.
+  it("keeps a family together at three levels, siblings in list order", () => {
     expect(
       nest([
-        thread("leaf", { coordinator: "section" }),
+        thread("leaf-b", { coordinator: "section" }),
+        thread("sibling", { coordinator: "root" }),
+        thread("other"),
         thread("root"),
         thread("section", { coordinator: "root" }),
-        thread("sibling", { coordinator: "root" }),
-      ]),
-    ).toEqual({
-      order: ["root", "sibling", "section", "leaf"],
-      nested: [key("leaf"), key("sibling")],
-    });
+        thread("leaf-a", { delegatedFrom: "section" }),
+      ]).outline,
+    ).toEqual(["other", "root", "  sibling", "  section", "    leaf-b", "    leaf-a"]);
   });
 
-  it("never loops on a cycle", () => {
+  it("starts a new top-level family where a chain gets too deep, in any list order", () => {
+    const chain = ["a", "b", "c", "d", "e"].map((id, index, ids) =>
+      index === 0 ? thread(id) : thread(id, { coordinator: ids[index - 1]! }),
+    );
+    expect(nest(chain).outline).toEqual(["a", "  b", "    c", "d", "  e"]);
+    expect(nest(chain.toReversed()).outline).toEqual(["d", "  e", "a", "  b", "    c"]);
+  });
+
+  it("nests threads that hang off a cycle under its members", () => {
     expect(
-      nest([thread("a", { coordinator: "b" }), thread("b", { coordinator: "a" })]).nested,
-    ).toEqual([]);
+      nest([
+        thread("tail", { coordinator: "a" }),
+        thread("a", { coordinator: "b" }),
+        thread("b", { coordinator: "a" }),
+      ]).outline,
+    ).toEqual(["a", "  tail", "b"]);
   });
 
   it("returns the same list when nothing nests", () => {
@@ -151,7 +168,7 @@ describe("nestSidebarThreads sources", () => {
   it("nests a delegated thread under the thread it was delegated from", () => {
     expect(
       nest([thread("parent"), thread("x"), thread("task", { delegatedFrom: "parent" })]),
-    ).toEqual({ order: ["parent", "task", "x"], nested: [key("task")] });
+    ).toMatchObject({ order: ["parent", "task", "x"], nested: [key("task")] });
   });
 
   it("falls back from a stale choice to lineage, then to the coordinator", () => {
@@ -195,7 +212,68 @@ describe("nestSidebarThreads environment", () => {
       {},
     );
     expect(result.parentByKey.size).toBe(0);
-    expect(result.withParentKeys.size).toBe(0);
+  });
+});
+
+describe("foldSidebarThreads", () => {
+  const threads = [
+    thread("root"),
+    thread("mid", { coordinator: "root" }),
+    thread("leaf", { coordinator: "mid" }),
+    thread("sibling", { coordinator: "root" }),
+    thread("other"),
+  ];
+  const fold = (
+    folded: string[],
+    options: { keep?: string; listed?: ReturnType<typeof thread>[] } = {},
+  ) => {
+    const result = foldSidebarThreads({
+      section: nestSidebarThreads(threads, {}),
+      listed: options.listed ?? threads,
+      foldedKeys: new Set(folded.map(key)),
+      keepKey: options.keep === undefined ? null : key(options.keep),
+    });
+    return {
+      outline: result.threads.map(
+        (entry) => "  ".repeat(sidebarRowDepth(key(entry.id), result.parentByKey)) + entry.id,
+      ),
+      folds: Object.fromEntries(
+        [...result.folds].map(([rowKey, entry]) => [
+          rowKey.slice(`${environmentId}:`.length),
+          entry.folded ? entry.hiddenThreads.map((hidden) => hidden.id as string) : "open",
+        ]),
+      ),
+    };
+  };
+
+  it("hides every descendant of a folded row, at either level", () => {
+    expect(fold([])).toEqual({
+      outline: ["root", "  mid", "    leaf", "  sibling", "other"],
+      folds: { root: "open", mid: "open" },
+    });
+    expect(fold(["mid", "other"])).toEqual({
+      outline: ["root", "  mid", "  sibling", "other"],
+      folds: { root: "open", mid: ["leaf"] },
+    });
+    expect(fold(["root", "mid"])).toEqual({
+      outline: ["root", "other"],
+      folds: { root: ["mid", "leaf", "sibling"] },
+    });
+  });
+
+  it("keeps the open thread right under the folded row that hides its parent", () => {
+    expect(fold(["root"], { keep: "leaf" })).toEqual({
+      outline: ["root", "  leaf", "other"],
+      folds: { root: ["mid", "sibling"] },
+    });
+  });
+
+  it("counts threads past the page, and nests under the nearest listed row", () => {
+    const [root, , leaf] = threads;
+    expect(fold(["root"], { listed: [root!] }).folds).toEqual({
+      root: ["mid", "leaf", "sibling"],
+    });
+    expect(fold([], { listed: [root!, leaf!] }).outline).toEqual(["root", "  leaf"]);
   });
 });
 
@@ -228,40 +306,24 @@ describe("sidebarShowUnderCandidates", () => {
     expect(ids(1)).toEqual(["new"]);
   });
 
-  it("leaves out rows that would leave their coordinator, but keeps ones with children of their own", () => {
+  it("offers only targets with room below for the thread and what it nests", () => {
     const threads = [
-      thread("self"),
+      thread("alone"),
       thread("root"),
       thread("mid", { coordinator: "root" }),
-      thread("capped", { coordinator: "mid" }),
-      thread("leaf", { coordinator: "root" }),
+      thread("leaf", { coordinator: "mid" }),
+      thread("lead"),
+      thread("under", { coordinator: "lead" }),
     ];
-    expect(
-      sidebarShowUnderCandidates({ threads, threadKey: key("self"), displayParents: {} })
+    const ids = (id: string) =>
+      sidebarShowUnderCandidates({ threads, threadKey: key(id), displayParents: {} })
         .map((entry) => entry.id as string)
-        .toSorted(),
-    ).toEqual(["mid", "root"]);
-  });
-
-  it("offers nothing for a thread that has children in the list", () => {
-    const threads = [thread("lead"), thread("a", { coordinator: "lead" }), thread("other")];
-    expect(
-      sidebarShowUnderCandidates({ threads, threadKey: key("lead"), displayParents: {} }),
-    ).toEqual([]);
-  });
-
-  it("keeps a target with a parent and children in place when a thread is placed under it", () => {
-    const threads = [
-      thread("self"),
-      thread("root"),
-      thread("mid", { coordinator: "root" }),
-      thread("under", { coordinator: "mid" }),
-    ];
-    const displayParents = { [key("self")]: key("mid") };
-    const result = nestSidebarThreads(threads, displayParents);
-    expect(result.parentByKey.get(key("self"))).toBe(key("mid"));
-    expect(result.parentByKey.has(key("mid"))).toBe(false);
-    expect(result.parentKeys.has(key("mid"))).toBe(true);
+        .toSorted();
+    expect(ids("alone")).toEqual(["lead", "mid", "root", "under"]);
+    expect(ids("lead")).toEqual(["alone", "root"]);
+    // A full family fits nowhere, and never under one of its own.
+    expect(ids("root")).toEqual([]);
+    expect(ids("mid")).toEqual(["alone", "lead", "root"]);
   });
 
   it("caps the list at 15", () => {

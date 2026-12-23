@@ -21798,6 +21798,17 @@
   "615d2fdc0a93bb24": "Reactivado",
   "3289313a9cc92802": "Hecho",
   "915c92ecde05b381": "Pendiente",
+  "b0a3c394d8002b14": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mostrar ", ["count"], " hilo anidado"],
+        "other": ["Mostrar ", ["count"], " hilos anidados"]
+      }
+    ]
+  ],
+  "7c485f9cded8b968": "Ocultar hilos anidados",
   "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
   "aa39617918698ec0": [
     [

@@ -21528,6 +21528,17 @@
   "615d2fdc0a93bb24": "Woke",
   "3289313a9cc92802": "Done",
   "915c92ecde05b381": "Pending",
+  "b0a3c394d8002b14": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Show ", ["count"], " nested thread"],
+        "other": ["Show ", ["count"], " nested threads"]
+      }
+    ]
+  ],
+  "7c485f9cded8b968": "Hide nested threads",
   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
   "aa39617918698ec0": [
     [

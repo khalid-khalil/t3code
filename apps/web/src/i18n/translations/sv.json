@@ -21689,6 +21689,17 @@
   "615d2fdc0a93bb24": "Väckt",
   "3289313a9cc92802": "Klar",
   "915c92ecde05b381": "Väntar",
+  "b0a3c394d8002b14": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Visa ", ["count"], " kapslad tråd"],
+        "other": ["Visa ", ["count"], " kapslade trådar"]
+      }
+    ]
+  ],
+  "7c485f9cded8b968": "Dölj kapslade trådar",
   "231c9f85d96ddef0": ["Ärende ", ["key"], ": ", ["title"], ", ", ["state"]],
   "aa39617918698ec0": [
     [
