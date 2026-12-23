@@ -23426,6 +23426,19 @@
   "615d2fdc0a93bb24": "Obudzony",
   "3289313a9cc92802": "Gotowe",
   "915c92ecde05b381": "Oczekujące",
+  "b0a3c394d8002b14": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pokaż ", ["count"], " zagnieżdżony wątek"],
+        "few": ["Pokaż ", ["count"], " zagnieżdżone wątki"],
+        "many": ["Pokaż ", ["count"], " zagnieżdżonych wątków"],
+        "other": ["Pokaż ", ["count"], " zagnieżdżonych wątków"]
+      }
+    ]
+  ],
+  "7c485f9cded8b968": "Ukryj zagnieżdżone wątki",
   "231c9f85d96ddef0": ["Zgłoszenie ", ["key"], ": ", ["title"], ", ", ["state"]],
   "aa39617918698ec0": [
     [

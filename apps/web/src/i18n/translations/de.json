@@ -21886,6 +21886,17 @@
   "615d2fdc0a93bb24": "Aufgeweckt",
   "3289313a9cc92802": "Fertig",
   "915c92ecde05b381": "Ausstehend",
+  "b0a3c394d8002b14": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verschachtelten Thread anzeigen"],
+        "other": [["count"], " verschachtelte Threads anzeigen"]
+      }
+    ]
+  ],
+  "7c485f9cded8b968": "Verschachtelte Threads ausblenden",
   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
   "aa39617918698ec0": [
     [

@@ -48,6 +48,7 @@ import {
   ArrowRightLeftIcon,
   BotIcon,
   CheckIcon,
+  ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -115,6 +116,7 @@ import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
   shouldRecedeThreadListRow,
+  mostUrgentThreadStatus,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import {
@@ -123,6 +125,7 @@ import {
   type SidebarDropVerb,
   type SidebarSection,
   resolveThreadLastVisitedAt,
+  withLocalLastVisitedAt,
   resolveWorkingStartedAt,
   useRetainedValue,
   withoutRemovedCheckout,
@@ -908,8 +911,13 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
-  /** Listed right under the row it shows under in the sidebar, one step in. */
-  nested?: boolean | undefined;
+  /** How many rows this one is nested under; each sets it one step further in. */
+  depth?: number | undefined;
+  /** Whether the row's nested rows are folded away. Undefined when it has none. */
+  folded?: boolean | undefined;
+  /** Every thread the folded row hides, at any depth. */
+  foldedThreads?: readonly SidebarThreadSummary[] | undefined;
+  onToggleFold?: ((threadRef: ScopedThreadRef) => void) | undefined;
   /**
    * The server-side coordination link, drawn as a glyph. A null title is a coordinator the list
    * lacks. Placement on this device is display only and has no glyph, just a description.
@@ -1156,12 +1164,37 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
-  const { isUnread, status, isWoke, topStatus } = resolveSidebarThreadStatus(
-    thread,
-    lastVisitedAt,
-    props.wokeAt,
-    gt,
+  const ownStatus = resolveSidebarThreadStatus(thread, lastVisitedAt, props.wokeAt, gt);
+  const { isWoke } = ownStatus;
+  const foldedThreads = props.folded ? props.foldedThreads : undefined;
+  const foldedLastVisitedAtById = useUiStateStore((state) =>
+    foldedThreads ? state.threadLastVisitedAtById : null,
   );
+  // A folded row speaks for the threads it hides when one of them is more urgent than its own.
+  const familyStatus =
+    foldedThreads && foldedLastVisitedAtById
+      ? mostUrgentThreadStatus(
+          [thread, ...foldedThreads].map((member) =>
+            withLocalLastVisitedAt(member, foldedLastVisitedAtById),
+          ),
+        )
+      : null;
+  const hiddenStatus =
+    familyStatus === null ||
+    (familyStatus.thread.id === thread.id &&
+      familyStatus.thread.environmentId === thread.environmentId) ||
+    (isWoke && familyStatus.status === "ready")
+      ? null
+      : familyStatus;
+  const status = hiddenStatus?.status ?? ownStatus.status;
+  const isUnread = hiddenStatus?.unread ?? ownStatus.isUnread;
+  const topStatus = hiddenStatus
+    ? resolveThreadStatusPresentation(gt, {
+        ...hiddenStatus,
+        goal: hiddenStatus.thread.goal?.status === "active",
+        woke: false,
+      })
+    : ownStatus.topStatus;
   const shouldRecede = shouldRecedeThreadListRow({
     status,
     isUnread,
@@ -1284,6 +1317,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         addFolders: () => {},
       })
     : null;
+  const handleFoldClick = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    props.onToggleFold?.(threadRef);
+  };
   const handleSettleClick = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -1569,6 +1607,43 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SquarePenIcon aria-hidden className={draftPenClassName} />
     </SharedTooltipTrigger>
   ) : null;
+  const foldLabel = props.folded
+    ? gt`${plural(
+        { count: foldedThreads?.length ?? 0 },
+        {
+          one: part`Show ${{ count: foldedThreads?.length ?? 0 }} nested thread`,
+          other: part`Show ${{ count: foldedThreads?.length ?? 0 }} nested threads`,
+        },
+      )}`
+    : gt`Hide nested threads`;
+  const foldControl =
+    props.folded === undefined || !props.onToggleFold ? null : (
+      <SharedTooltipTrigger
+        render={
+          <button
+            type="button"
+            data-sidebar-fold=""
+            aria-label={foldLabel}
+            aria-expanded={!props.folded}
+            onClick={handleFoldClick}
+            className={cn(
+              "relative inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 rounded-sm px-1 text-xs font-medium text-secondary-label tabular-nums outline-none before:absolute before:-inset-y-1.5 before:-inset-x-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              // Folder rows leave room before the title, so there it takes none of the title's.
+              variant === "folder" || variant === "folder-multiline"
+                ? cn("-ms-7.5", props.folded && "-me-2")
+                : "-ms-1",
+            )}
+          />
+        }
+        label={foldLabel}
+      >
+        <ChevronDownIcon
+          aria-hidden
+          className={cn("size-3 shrink-0", props.folded && "-rotate-90 rtl:rotate-90")}
+        />
+        {foldedThreads?.length ? <span aria-hidden>{foldedThreads.length}</span> : null}
+      </SharedTooltipTrigger>
+    );
   const showPin =
     props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
@@ -1742,7 +1817,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
   ) : topStatus ? (
-    <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
+    <ThreadTopStatusLabel
+      topStatus={topStatus}
+      status={status}
+      thread={hiddenStatus?.thread ?? thread}
+    />
   ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
@@ -1970,20 +2049,38 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
+  // While the row itself is dragged it sits where the drop puts it, so it drops its indent.
+  const depth = props.dragInGroup == null ? (props.depth ?? 0) : 0;
+  const nestedClassName = depth === 0 ? undefined : cn("relative", depth === 1 ? "ps-4" : "ps-8");
+  const guideLines = Array.from({ length: depth }, (_, level) => (
+    <span
+      key={level}
+      aria-hidden
+      className={cn(
+        // Reaches over the gap above, so the lines of a family's rows join.
+        "pointer-events-none absolute -top-px bottom-0 w-px bg-sidebar-foreground/20",
+        level === 0 ? "start-2" : "start-6",
+      )}
+    />
+  ));
+
   if (variant !== "card") {
     const outline = variant === "outline";
+    // Both draw lines across the gap above the row.
+    const skipsSurface = outline || depth > 0;
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
-    // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
-    // sizes the content box, so the surface's hint leaves out its own block padding.
+    // the 1px gap above the row, as a nested row's guide lines do. So those rows skip their surface,
+    // not the whole item. The hint sizes the content box, so the surface's hint leaves out its own
+    // block padding.
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
       metaLine !== null && multiline
-        ? outline
+        ? skipsSurface
           ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
           : "[contain-intrinsic-size:auto_--spacing(13.5)]"
-        : outline
+        : skipsSurface && multiline
           ? "[contain-intrinsic-size:auto_--spacing(6)]"
           : "[contain-intrinsic-size:auto_--spacing(9)]",
     );
@@ -2003,12 +2100,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
-          !outline && skipOffscreenClassName,
+          !skipsSurface && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
-          props.nested && props.dragInGroup == null && "ps-4",
+          nestedClassName,
           outline && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
@@ -2039,6 +2136,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
           </span>
         ) : null}
+        {guideLines}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
           disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -2061,7 +2159,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,
-                outline && skipOffscreenClassName,
+                skipsSurface && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
@@ -2080,6 +2178,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {inFolder ? null : foldControl}
             {inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
@@ -2098,6 +2197,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline ? projectFavicon : null}
+            {inFolder ? foldControl : null}
             {draftIndicator}
             {title}
             {outline ? (
@@ -2145,6 +2245,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   {pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
+                    </span>
+                  ) : hiddenStatus && hiddenStatus.status !== "ready" && topStatus ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 text-xs font-medium",
+                        topStatus.className,
+                      )}
+                    >
+                      <TopStatusIcon icon={topStatus.icon} />
+                      {topStatus.label}
                     </span>
                   ) : variantAction === "unsnooze" && props.snoozedUntil !== null ? (
                     <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
@@ -2275,13 +2385,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none py-0.5",
+        depth === 0 && "[content-visibility:auto]",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
-        props.nested && props.dragInGroup == null && "ps-4",
+        nestedClassName,
       )}
-      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
+      style={
+        depth === 0
+          ? { ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }
+          : sortableRootProps.style
+      }
     >
+      {guideLines}
       <ThreadHoverCardTrigger
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
@@ -2296,7 +2412,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-current={accessibility.current}
             data-testid="sidebar-row-card"
             aria-busy={isRegeneratingTitle || undefined}
-            className={rowSurfaceClassName}
+            // A nested row's lines cross the gap above it, so it skips its surface instead.
+            className={cn(rowSurfaceClassName, depth > 0 && "[content-visibility:auto]")}
+            style={depth > 0 ? { containIntrinsicSize: `auto ${cardHeight}` } : undefined}
             onClick={handleClick}
             onPointerEnter={intentPrefetch.onPointerEnter}
             onPointerLeave={intentPrefetch.onPointerLeave}
@@ -2330,6 +2448,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 LINE_BADGE_ROOM_CLASS_NAME,
               )}
             >
+              {foldControl}
               {draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the

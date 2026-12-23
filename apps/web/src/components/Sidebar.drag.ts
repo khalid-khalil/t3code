@@ -1,6 +1,7 @@
 import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
+  nestedParents,
   resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
@@ -191,6 +192,7 @@ export function createSidebarSortingStrategy(input: {
   if (input.enabled === false) return () => stationary;
   const { items } = input;
   const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
+  const parents = nestedParents(items);
   let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;
   let transforms: ReturnType<SortingStrategy>[] = [];
 
@@ -204,15 +206,17 @@ export function createSidebarSortingStrategy(input: {
     // elsewhere it lands alone and they stay where they are.
     const carriesNested = target.section === active.section;
     const block: Row[] = [active];
+    const carried = new Set([active.key]);
     for (const item of items.slice(activeIndex + 1)) {
       if (item.kind !== "thread") break;
       if (
         active.kind === "group"
           ? item.group !== active.group
-          : !carriesNested || item.nestedUnder !== active.key
+          : !carriesNested || item.nestedUnder === undefined || !carried.has(item.nestedUnder)
       )
         break;
       block.push(item);
+      carried.add(item.key);
     }
     const groups: Record<SidebarSection, Row[]> = {
       pinned: [],
@@ -263,12 +267,12 @@ export function createSidebarSortingStrategy(input: {
     const order = target.section === "settled" ? input.settledOrder : target.rows;
     const ranks = new Map(order.map((key, index) => [key, index]));
     const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
-    // Target rows leave out nested rows; one ranks with the row it is nested under.
-    const rankOf = (item: Row) =>
-      ranks.get(item.key) ??
-      (item.kind === "thread" && item.nestedUnder !== undefined
-        ? ranks.get(item.nestedUnder)
-        : undefined);
+    // Target rows leave out nested rows; one ranks with the nearest row above it that has a rank.
+    const rankOf = (item: Row) => {
+      let key: string | undefined = item.key;
+      while (key !== undefined && !ranks.has(key)) key = parents.get(key);
+      return key === undefined ? undefined : ranks.get(key);
+    };
     // The settled order has no headings. There, a thread that sorts first in a group goes above it.
     let index = group.findIndex(
       (item) => (rankOf(item) ?? (item.kind === "group" ? -1 : Number.POSITIVE_INFINITY)) > rank,

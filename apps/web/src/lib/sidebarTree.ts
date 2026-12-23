@@ -109,6 +109,8 @@ export function installSidebarTree(root: HTMLElement) {
     const index = rows.indexOf(row);
     if (index < 0) return;
     let target: HTMLElement | undefined;
+    // A thread row holds its fold control; other rows with children are their own toggle.
+    const toggle = row.querySelector<HTMLElement>("[data-sidebar-fold]") ?? row;
     switch (event.key) {
       case "ArrowDown":
         target = rows[Math.min(index + 1, rows.length - 1)];
@@ -123,14 +125,14 @@ export function installSidebarTree(root: HTMLElement) {
         target = rows.at(-1);
         break;
       case "ArrowRight":
-        if (row.getAttribute("aria-expanded") === "false") row.click();
+        if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
         else
           target = rows.find(
             (candidate) => candidate.dataset.sidebarParent === row.dataset.sidebarRow,
           );
         break;
       case "ArrowLeft":
-        if (row.getAttribute("aria-expanded") === "true") row.click();
+        if (toggle.getAttribute("aria-expanded") === "true") toggle.click();
         else
           target = rows.find(
             (candidate) => candidate.dataset.sidebarRow === row.dataset.sidebarParent,

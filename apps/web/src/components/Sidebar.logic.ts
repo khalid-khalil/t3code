@@ -233,7 +233,7 @@ export type SidebarListItem =
       readonly group?: string;
       /** A member of a collapsed group. It keeps its place in the order and draws no row. */
       readonly hidden?: true;
-      /** The row this one shows indented under; drags treat the two as one block. */
+      /** The row this one shows indented under; a drag carries all the rows nested under it. */
       readonly nestedUnder?: string;
     }
   | {
@@ -285,6 +285,16 @@ type SidebarDropTarget = {
   readonly stays?: true;
 };
 
+/** The row each nested row shows under, by key. */
+export const nestedParents = (items: readonly SidebarListItem[]) =>
+  new Map(
+    items.flatMap((item) =>
+      item.kind === "thread" && item.nestedUnder !== undefined
+        ? [[item.key, item.nestedUnder] as const]
+        : [],
+    ),
+  );
+
 const inGroup = (item: SidebarListItem | undefined, group: string) =>
   item?.kind === "thread" && item.group === group;
 const hiddenIn = (item: SidebarListItem | undefined, group: string) =>
@@ -307,11 +317,13 @@ export function resolveSidebarDropTarget(
     return resolveFlatSidebarDropTarget(items, activeKey, overId, false);
   }
   // Nested rows hold no place of their own: their keys keep the un-nested order, which nesting
-  // hides. A drop over one lands after its parent's block, in either direction.
+  // hides. A drop over one lands after the whole block of the family's top row, in either direction.
   const active = items.find((item) => sidebarListItemId(item) === activeKey);
   const over = items.find((item) => sidebarListItemId(item) === overId);
   const flat = items.filter((item) => item === active || nestedUnder(item) === undefined);
-  const overParent = nestedUnder(over);
+  const parents = nestedParents(items);
+  let overParent = nestedUnder(over);
+  while (overParent !== undefined && parents.has(overParent)) overParent = parents.get(overParent);
   const target =
     overParent === undefined
       ? resolveFlatSidebarDropTarget(flat, activeKey, overId, false)
@@ -1050,6 +1062,20 @@ export function resolveThreadLastVisitedAt(
   // servers.
   if (serverLastVisitedAt === undefined) return localLastVisitedAt;
   return serverLastVisitedAt ?? undefined;
+}
+
+/** The thread as its row reads it, with this device's visit where the server sends none. */
+export function withLocalLastVisitedAt<T extends SidebarThreadSummary>(
+  thread: T,
+  localLastVisitedAtById: Readonly<Record<string, string>>,
+) {
+  return {
+    ...thread,
+    lastVisitedAt: resolveThreadLastVisitedAt(
+      thread.lastVisitedAt,
+      localLastVisitedAtById[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+    ),
+  };
 }
 
 // Suppress trailing double-click navigation; keyboard and synthetic clicks use detail 0.

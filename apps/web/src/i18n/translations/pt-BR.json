@@ -21824,6 +21824,17 @@
   "615d2fdc0a93bb24": "Despertou",
   "3289313a9cc92802": "Pronta",
   "915c92ecde05b381": "Pendente",
+  "b0a3c394d8002b14": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mostrar ", ["count"], " thread aninhada"],
+        "other": ["Mostrar ", ["count"], " threads aninhadas"]
+      }
+    ]
+  ],
+  "7c485f9cded8b968": "Ocultar threads aninhadas",
   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
   "aa39617918698ec0": [
     [

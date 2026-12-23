@@ -33,7 +33,9 @@ stop the thread itself to end it.
 - Trees go three levels deep: an overall coordinator, section coordinators under it, and their
   threads. Links can cross projects.
 - **Show under…** only changes how the sidebar looks on this device. It is not a coordination link.
-- In the sidebar, a thread that leads others stays at the top of its group with its threads nested
-  beneath it, so it cannot be shown under another thread.
+- In the sidebar, threads nest under the thread that leads them, up to three levels. A thread that
+  would sit deeper starts its own family at the top level.
+- Fold a thread to hide everything nested under it. The folded row counts the hidden threads and
+  shows the most urgent status among them. Folds are saved on this device.
 - To remove a thread from its coordinator, use **Stop coordination**.
 - **Mark read** only clears the result from the unread count; it cannot be undone, and the result stays in the list.

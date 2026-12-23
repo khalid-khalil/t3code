@@ -1705,6 +1705,23 @@ describe("sidebar coordination rows", () => {
       .not.toBeInTheDocument();
     await expect.element(page.getByRole("img", { name: /^Coordinates / })).not.toBeInTheDocument();
   });
+
+  it("shows a hidden thread's request on the folded row and stays folded on a remount", async () => {
+    using stack = new DisposableStack();
+    stack.defer(() => localStorage.removeItem("t3code:sidebar:folded-threads"));
+    const { lead, linked } = coordinationThreads(project("active"));
+    const threads = [lead, { ...linked, hasPendingUserInput: true }];
+    {
+      await using _screen = await renderSidebar(stack, threads);
+      await page.getByRole("button", { name: "Hide nested threads" }).click();
+      await expect.element(page.getByRole("button", { name: /^Lead thread, Input/ })).toBeVisible();
+    }
+    await using _screen = await renderSidebar(stack, threads);
+    await expect
+      .element(page.getByRole("button", { name: "Show 1 nested thread" }))
+      .toHaveAttribute("aria-expanded", "false");
+    await expect.element(page.getByText("Linked worker")).not.toBeInTheDocument();
+  });
 });
 
 describe("sidebar thread project name", () => {
