@@ -1,4 +1,5 @@
-import type { OrchestrationV2ProviderTurn, ServerProvider } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

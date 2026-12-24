@@ -1,8 +1,8 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isListedThreadLineage,
   THREAD_COORDINATION_MAX_DEPTH,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 
 export const COORDINATE_UNDER_RESULT_LIMIT = 50;

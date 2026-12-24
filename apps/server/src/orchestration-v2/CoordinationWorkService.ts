@@ -1,10 +1,14 @@
 import {
-  COORDINATION_RESULT_MAX_CHARS,
-  COORDINATION_WORK_LIMIT,
   CommandId,
   type CoordinationAssignmentId,
-  isListedThreadLineage,
   MessageId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  COORDINATION_RESULT_MAX_CHARS,
+  COORDINATION_WORK_LIMIT,
+  isListedThreadLineage,
   type OrchestrationV2CoordinationAssignment,
   type OrchestrationV2CoordinationAssignmentStatus,
   type OrchestrationV2CoordinationSetBy,
@@ -13,9 +17,7 @@ import {
   OrchestrationV2CoordinationWorkError,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { reportLabel } from "@t3tools/provider-core/server/notification";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,

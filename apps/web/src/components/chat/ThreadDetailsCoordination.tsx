@@ -1,11 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   COORDINATED_THREADS_LIMIT,
-  type EnvironmentId,
   type OrchestrationV2CoordinationAssignment,
   type OrchestrationV2ThreadCoordinationChange,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   openCoordinateUnderDialog,

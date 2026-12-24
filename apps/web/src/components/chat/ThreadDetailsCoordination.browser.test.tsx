@@ -4,10 +4,13 @@ import {
   EnvironmentId,
   ProjectId,
   ThreadId,
-  type OrchestrationV2CoordinationAssignment,
-  type OrchestrationV2CoordinationWork,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2CoordinationAssignment,
+  OrchestrationV2CoordinationWork,
+} from "@t3tools/contracts/orchestrationV2";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

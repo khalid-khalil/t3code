@@ -1,6 +1,6 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { THREAD_COORDINATION_MAX_DEPTH } from "@t3tools/contracts";
+import { THREAD_COORDINATION_MAX_DEPTH } from "@t3tools/contracts/orchestrationV2";
 
 type NestableThread = Pick<
   EnvironmentThreadShell,

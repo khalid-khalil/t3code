@@ -1,13 +1,12 @@
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2AppThread,
   OrchestrationV2AppThreadJson,
   OrchestrationV2ThreadCoordinationJson,
   OrchestrationV2ThreadShellJson,
-  ProjectId,
   THREAD_COORDINATION_MAX_CHANGES,
-  ThreadId,
   type OrchestrationV2ThreadCoordinationChange,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";

@@ -1,8 +1,5 @@
-import {
-  CoordinationAssignmentId,
-  ThreadId,
-  type OrchestrationV2CoordinationAssignment,
-} from "@t3tools/contracts";
+import { CoordinationAssignmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2CoordinationAssignment } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../../test/render";

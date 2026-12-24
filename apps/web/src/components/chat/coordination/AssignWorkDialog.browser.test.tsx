@@ -1,13 +1,11 @@
 /* oxlint-disable t3code/no-mock-soup-in-tests -- the dialog is wired to the orchestration command hook, which needs a live environment connection; the hook is the only fake. */
+import { CoordinationAssignmentId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CoordinationAssignmentId,
-  EnvironmentId,
   OrchestrationV2CoordinationWorkError,
-  ThreadId,
   type OrchestrationV2CoordinationAssignment,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

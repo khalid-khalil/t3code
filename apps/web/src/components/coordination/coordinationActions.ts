@@ -1,10 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  OrchestrationV2ThreadCoordinationChange,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadCoordinationChange } from "@t3tools/contracts/orchestrationV2";
 import { invertThreadCoordinationChanges } from "@t3tools/shared/threadCoordination";
 import { useGT, useMessages } from "gt-react";
 import { create } from "zustand";

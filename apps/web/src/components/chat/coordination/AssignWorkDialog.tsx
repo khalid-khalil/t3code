@@ -1,11 +1,11 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
-  COORDINATION_ASSIGNMENT_MAX_INSTRUCTIONS,
   CoordinationAssignmentId,
   type EnvironmentId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { COORDINATION_ASSIGNMENT_MAX_INSTRUCTIONS } from "@t3tools/contracts/orchestrationV2";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 

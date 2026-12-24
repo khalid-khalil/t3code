@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
