@@ -1,10 +1,9 @@
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isListedThreadLineage,
   THREAD_COORDINATION_MAX_DEPTH,
   type OrchestrationV2CoordinationSetBy,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import { resolveThreadListStatus, type ThreadListStatus } from "./threadStatus.ts";

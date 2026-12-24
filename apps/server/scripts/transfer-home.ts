@@ -25,7 +25,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { Command, Flag } from "effect/cli";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";

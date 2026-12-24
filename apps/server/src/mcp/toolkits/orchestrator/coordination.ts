@@ -1,10 +1,11 @@
+import { CommandId, CoordinationAssignmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  CoordinationAssignmentId,
   isListedThreadLineage,
-  OrchestratorMcpFailure,
   type OrchestrationV2CoordinationAssignment,
   type OrchestrationV2CoordinationWorkError,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  OrchestratorMcpFailure,
   type OrchestratorMcpCoordinationAssignInput,
   type OrchestratorMcpCoordinationAssignment,
   type OrchestratorMcpCoordinationAssignResult,
@@ -12,8 +13,7 @@ import {
   type OrchestratorMcpCoordinationResultsResult,
   type OrchestratorMcpThreadCoordinateInput,
   type OrchestratorMcpThreadCoordinateResult,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as DateTime from "effect/DateTime";

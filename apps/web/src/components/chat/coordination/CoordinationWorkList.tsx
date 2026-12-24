@@ -1,4 +1,5 @@
-import type { OrchestrationV2CoordinationAssignment, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2CoordinationAssignment } from "@t3tools/contracts/orchestrationV2";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

@@ -1,10 +1,10 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   COORDINATION_ASSIGNMENT_MAX_INSTRUCTIONS,
   type OrchestrationV2CoordinationAssignment,
   type OrchestrationV2CoordinationAssignmentStatus,
   type OrchestrationV2CoordinationSetBy,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { msg, type Msg } from "gt-react";
 

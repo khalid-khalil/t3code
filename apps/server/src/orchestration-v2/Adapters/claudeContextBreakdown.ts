@@ -2,7 +2,7 @@ import {
   CONTEXT_BREAKDOWN_MAX_CATEGORIES,
   CONTEXT_BREAKDOWN_MAX_MEMORY_FILES,
   type OrchestrationV2ContextBreakdown,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 /**
  * The part of Claude Code's `getContextUsage` answer T3 keeps. Read only with

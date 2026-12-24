@@ -1,9 +1,8 @@
+import { CoordinationAssignmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   COORDINATION_ASSIGNMENT_MAX_INSTRUCTIONS,
-  CoordinationAssignmentId,
-  ThreadId,
   type OrchestrationV2CoordinationAssignment,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

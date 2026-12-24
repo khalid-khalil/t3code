@@ -1,7 +1,7 @@
 import {
   CONTEXT_BREAKDOWN_MAX_CATEGORIES,
   CONTEXT_BREAKDOWN_MAX_MEMORY_FILES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { assert, it } from "@effect/vitest";
 
 import { claudeContextBreakdown } from "./claudeContextBreakdown.ts";

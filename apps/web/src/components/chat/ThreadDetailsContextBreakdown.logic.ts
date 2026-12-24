@@ -1,4 +1,4 @@
-import type { OrchestrationV2ContextBreakdown } from "@t3tools/contracts";
+import type { OrchestrationV2ContextBreakdown } from "@t3tools/contracts/orchestrationV2";
 
 /**
  * T3's shape for a provider-reported context breakdown. Claude fills it from Claude Code's

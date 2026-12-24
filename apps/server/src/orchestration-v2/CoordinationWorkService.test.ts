@@ -1,19 +1,20 @@
 import { assert, it } from "@effect/vitest";
 import {
-  COORDINATION_RESULT_MAX_CHARS,
   CommandId,
   CoordinationAssignmentId,
   EventId,
   MessageId,
   NodeId,
+  ProjectId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  COORDINATION_RESULT_MAX_CHARS,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
-  ProjectId,
-  ProviderDriverKind,
-  RunId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
