@@ -389,6 +389,18 @@ export const ClaudeSdkFrames = {
       session_id: o.sessionId ?? DEFAULT_SESSION_ID,
     }),
 
+  /** What `--replay-user-messages` echoes for a prompt the CLI took in. */
+  promptReplay: (text: string, uuid: string): SDKMessage =>
+    asFrame({
+      type: "user",
+      message: { role: "user", content: text },
+      parent_tool_use_id: null,
+      isReplay: true,
+      origin: { kind: "human" },
+      uuid,
+      session_id: DEFAULT_SESSION_ID,
+    }),
+
   commandLifecycle: (
     commandUuid: string,
     state: string,
@@ -504,6 +516,7 @@ export interface FakeClaudeQueryOptions {
   readonly onApplyFlagSettings?: QueryHook<ClaudeFlagSettings>;
   readonly onSetPermissionMode?: QueryHook<PermissionMode>;
   readonly onRenameSession?: QueryHook<string>;
+  readonly onSetRemoteControl?: QueryHook<boolean>;
   readonly onStopTask?: QueryHook<string>;
   readonly onBackgroundTasks?: QueryHook<string, boolean>;
   readonly onForkSession?: ClaudeAdapter.ClaudeAgentSdkQueryRunnerShape["forkSession"];
@@ -601,6 +614,7 @@ export interface FakeClaudeQueryController {
   readonly selectionWrites: () => ReadonlyArray<{ readonly model: string } | ClaudeFlagSettings>;
   readonly permissionModeWrites: () => ReadonlyArray<PermissionMode>;
   readonly renames: () => ReadonlyArray<string>;
+  readonly remoteControlWrites: () => ReadonlyArray<boolean>;
   readonly stoppedTaskIds: () => ReadonlyArray<string>;
   readonly closeCount: () => number;
   readonly forkCalls: () => ReadonlyArray<ClaudeAdapter.ClaudeAgentSdkSessionForkInput>;
@@ -658,6 +672,7 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
   const selectionWrites: Array<{ readonly model: string } | ClaudeFlagSettings> = [];
   const permissionModeWrites: Array<PermissionMode> = [];
   const renames: Array<string> = [];
+  const remoteControlWrites: Array<boolean> = [];
   const stoppedTaskIds: Array<string> = [];
   const forkCalls: Array<ClaudeAdapter.ClaudeAgentSdkSessionForkInput> = [];
   let interruptCount = 0;
@@ -830,6 +845,7 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
     selectionWrites: () => selectionWrites.slice(),
     permissionModeWrites: () => permissionModeWrites.slice(),
     renames: () => renames.slice(),
+    remoteControlWrites: () => remoteControlWrites.slice(),
     stoppedTaskIds: () => stoppedTaskIds.slice(),
     closeCount: () => closes,
     forkCalls: () => forkCalls.slice(),
@@ -914,6 +930,18 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
             Effect.andThen(
               options.onSetPermissionMode?.(mode, controller, processIndex) ?? Effect.void,
             ),
+          ),
+        setRemoteControl: ({ enabled }) =>
+          Effect.sync(() => {
+            remoteControlWrites.push(enabled);
+          }).pipe(
+            Effect.andThen(
+              options.onSetRemoteControl?.(enabled, controller, processIndex) ?? Effect.void,
+            ),
+            Effect.as({
+              url: enabled ? "https://claude.ai/code/session_test" : undefined,
+              entryId: enabled ? "cse_test" : undefined,
+            }),
           ),
         renameSession: (title) =>
           Effect.sync(() => {

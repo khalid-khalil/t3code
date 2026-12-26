@@ -222,6 +222,7 @@ interface ClaudeTurnOptions {
   readonly inlineContextLength?: number;
   readonly createdBy?: ProviderAdapter.ProviderAdapterTurnMessage["createdBy"];
   readonly creationSource?: ProviderAdapter.ProviderAdapterTurnMessage["creationSource"];
+  readonly messageId?: MessageId;
 }
 
 // A Claude home holding a saved conversation for each id, so resumeThread accepts them.
@@ -342,7 +343,7 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
         message: {
           createdBy: opts.createdBy ?? "user",
           creationSource: opts.creationSource ?? "web",
-          messageId: MessageId.make(`message-${attemptId}`),
+          messageId: opts.messageId ?? MessageId.make(`message-${attemptId}`),
           text,
           attachments: opts.attachments ?? [],
         },
@@ -12320,4 +12321,300 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
     );
   });
+});
+
+describe("ClaudeAdapter Remote Control", () => {
+  const PHONE_PROMPT = "33333333-3333-4333-8333-333333333333";
+  const PHONE_STEER = "44444444-4444-4444-8444-444444444444";
+
+  const makeRemoteHarness = Effect.fn("ClaudeAdapter.test.makeRemoteHarness")(function* (
+    options: ClaudeHarnessOptions = {},
+  ) {
+    const environment = yield* savedClaudeHome(NATIVE_SESSION);
+    const connected = yield* Queue.unbounded<boolean>();
+    const h = yield* makeClaudeHarness({
+      ...options,
+      environment,
+      query: {
+        ...options.query,
+        onSetRemoteControl: (enabled) => Queue.offer(connected, enabled).pipe(Effect.asVoid),
+      },
+    });
+    const { appThread, providerThread, modelSelection, runtimePolicy } =
+      yield* h.buildTurnInput("");
+    yield* h.runtime.resumeThread({ providerThread });
+    const enable = h.runtime.setRemoteControl!({
+      enabled: true,
+      appThread,
+      providerThread,
+      modelSelection,
+      runtimePolicy,
+    });
+    return { ...h, configDir: environment.CLAUDE_CONFIG_DIR, connected, enable };
+  });
+
+  it.effect("records each message from the Claude app once and never sends it back", () =>
+    Effect.gen(function* () {
+      const h = yield* makeRemoteHarness();
+      yield* h.enable;
+      assert.isTrue(yield* Queue.take(h.connected));
+      // No turn has run: the conversation is resumed so the app has something to talk to.
+      assert.equal(h.claude.latestOptions()?.resume, NATIVE_SESSION);
+
+      yield* h.claude.emitAndWait(F.commandLifecycle(PHONE_PROMPT, "started"));
+      yield* h.claude.emitAndWait(F.init());
+      assert.lengthOf(h.continuationRequests, 0);
+      yield* h.claude.emitAndWait(F.promptReplay("From my phone.", PHONE_PROMPT));
+      const opened = yield* h.awaitContinuation(1);
+      assert.deepEqual(opened.userMessage, { text: "From my phone." });
+
+      const turn = yield* h.startTurn("From my phone.", {
+        creationSource: "provider",
+        messageId: opened.messageId!,
+      });
+      yield* h.claude.emitAndWait(F.promptReplay("And this.", PHONE_STEER));
+      const joined = yield* h.awaitContinuation(2);
+      assert.deepEqual(joined.userMessage, { text: "And this.", joinsRunId: turn.runId });
+      yield* h.steerTurn(turn, "And this.", {
+        creationSource: "provider",
+        messageId: joined.messageId!,
+      });
+
+      yield* h.claude.emitAndWait(F.assistantText("Both done."));
+      yield* h.claude.emitAndWait(F.result({ result: "Both done." }));
+      assert.equal((yield* h.awaitTerminal(1)).status, "completed");
+      assert.lengthOf(h.continuationRequests, 2);
+      assert.lengthOf(h.claude.offers(), 0);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("takes back a permission mode the Claude app loosened", () =>
+    Effect.gen(function* () {
+      const restored = yield* Deferred.make<string>();
+      const h = yield* makeRemoteHarness({
+        runtimePolicy: { runtimeMode: "approval-required" },
+        query: {
+          onSetPermissionMode: (mode) => Deferred.succeed(restored, mode).pipe(Effect.asVoid),
+        },
+      });
+      yield* h.enable;
+      yield* Queue.take(h.connected);
+      const status = (permissionMode: string) =>
+        F.raw({ type: "system", subtype: "status", status: null, permissionMode });
+      yield* h.claude.emitAndWait(status("plan"));
+      assert.lengthOf(h.claude.permissionModeWrites(), 0);
+      yield* h.claude.emitAndWait(status("acceptEdits"));
+      assert.equal(yield* Deferred.await(restored), "default");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("shows an approval given in the Claude app as approved, and one refused as not", () =>
+    Effect.gen(function* () {
+      const h = yield* makeRemoteHarness({
+        runtimePolicy: { runtimeMode: "approval-required" },
+      });
+      yield* h.enable;
+      yield* Queue.take(h.connected);
+      yield* h.startTurn("Run both.");
+      const answerElsewhere = Effect.fnUntraced(function* (id: string, isError: boolean) {
+        // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Claude, not the test fiber, withdraws the request.
+        const withdrawal = new AbortController();
+        const asked = h.harness.eventsOf("runtime_request.updated").length;
+        const permission = yield* h.claude
+          .requestToolPermission({
+            toolName: "Bash",
+            toolInput: { command: id },
+            toolUseID: id,
+            signal: withdrawal.signal,
+          })
+          .pipe(Effect.forkScoped);
+        yield* h.harness.awaitMatchingEvent(
+          () => h.harness.eventsOf("runtime_request.updated").length > asked,
+          "the request",
+        );
+        withdrawal.abort();
+        yield* Fiber.join(permission);
+        yield* h.claude.emitAndWait(F.toolResult({ toolUseId: id, content: "out", isError }));
+      });
+      yield* answerElsewhere("toolu_approved", false);
+      yield* answerElsewhere("toolu_refused", true);
+      yield* h.finishTurn();
+      const requests = new Map(
+        h.harness
+          .eventsOf("runtime_request.updated")
+          .map(({ runtimeRequest }) => [
+            runtimeRequest.nativeRequestRef?.nativeId,
+            [runtimeRequest.status, runtimeRequest.decision],
+          ]),
+      );
+      assert.deepEqual(requests.get("toolu_approved"), ["resolved", "accept"]);
+      assert.deepEqual(requests.get("toolu_refused"), ["cancelled", undefined]);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  const remoteStatus = (h: Pick<ClaudeHarness, "harness">) =>
+    h.harness.eventsOf("provider_session.updated").at(-1)?.providerSession.remoteControl;
+
+  it.effect("asks for the thread's conversation when the process ended, then reopens it", () =>
+    Effect.gen(function* () {
+      const h = yield* makeRemoteHarness();
+      yield* h.enable;
+      yield* Queue.take(h.connected);
+      yield* h.claude.emitAndWait(
+        F.raw({ type: "system", subtype: "bridge_state", state: "connected" }),
+      );
+      yield* h.harness.awaitMatchingEvent(
+        () => remoteStatus(h)?.state === "connected",
+        "connected",
+      );
+      yield* h.claude.endProcess(0);
+      yield* h.harness.awaitMatchingEvent(
+        () => remoteStatus(h)?.state === "connecting",
+        "the loss",
+      );
+      assert.equal(h.claude.processCount(), 1);
+      yield* h.enable;
+      assert.isTrue(yield* Queue.take(h.connected));
+      assert.equal(h.claude.processCount(), 2);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("connects again after a failure, and still disconnects a connection that failed", () =>
+    Effect.gen(function* () {
+      const h = yield* makeRemoteHarness();
+      const failed = F.raw({ type: "system", subtype: "bridge_state", state: "failed" });
+      yield* h.enable;
+      yield* Queue.take(h.connected);
+      yield* h.claude.emitAndWait(failed);
+      yield* h.enable;
+      assert.isTrue(yield* Queue.take(h.connected));
+      yield* h.claude.emitAndWait(failed);
+      yield* h.runtime.setRemoteControl!({ enabled: false });
+      assert.isFalse(yield* Queue.take(h.connected));
+      assert.equal(h.claude.processCount(), 1);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("does not reopen the conversation a rewind just left", () =>
+    Effect.gen(function* () {
+      const h = yield* makeRemoteHarness();
+      yield* h.enable;
+      yield* Queue.take(h.connected);
+      yield* h.startTurn("Keep this.");
+      yield* h.claude.emitAndWait(F.assistantText("Kept.", { uuid: PHONE_STEER }));
+      yield* h.finishTurn();
+      const { providerThread } = yield* h.runtime.rollbackThread({
+        providerThread: h.lastProviderThread(),
+        target: {
+          type: "provider_turn",
+          checkpointId: CheckpointId.make("checkpoint-rewind"),
+          appRunOrdinal: 1,
+          providerTurn: h.lastProviderTurn(),
+        },
+        providerThreadTurns: [h.lastProviderTurn()],
+      });
+      // The rewind is not committed yet, so the thread still names the old conversation.
+      yield* h.enable;
+      const { appThread, modelSelection, runtimePolicy } = yield* h.buildTurnInput("");
+      yield* h.runtime.setRemoteControl!({
+        enabled: true,
+        appThread,
+        providerThread,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* Queue.take(h.connected);
+      assert.equal(h.claude.processCount(), 2);
+      assert.equal(
+        h.claude.latestOptions()?.resumeSessionAt,
+        providerThread.nativeConversationHeadRef?.nativeId ?? undefined,
+      );
+      assert.isDefined(h.claude.latestOptions()?.resumeSessionAt);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("ends a steered turn the person stopped in the Claude app", () =>
+    Effect.gen(function* () {
+      const h = yield* makeRemoteHarness();
+      yield* h.enable;
+      yield* Queue.take(h.connected);
+      const turn = yield* h.startTurn("Start.");
+      yield* h.steerTurn(turn, "And this.");
+      const stop = (uuid: string) =>
+        h.claude
+          .emitAndWait(F.raw({ ...F.result({ result: "" }), terminal_reason: "aborted_streaming" }))
+          .pipe(Effect.andThen(h.claude.emitAndWait(F.commandLifecycle(uuid, "cancelled"))));
+      // The steer was still waiting, so Claude goes on with it.
+      yield* stop(h.claude.promptUuid(0));
+      yield* h.claude.emitAndWait(F.commandLifecycle(h.claude.promptUuid(1), "started"));
+      assert.lengthOf(h.harness.terminals(), 0);
+      yield* stop(h.claude.promptUuid(1));
+      assert.equal((yield* h.awaitTerminal(1)).status, "interrupted");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "returns to the thread's mode when the Claude app chose one before the first turn",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeRemoteHarness({
+          runtimePolicy: { runtimeMode: "approval-required" },
+        });
+        yield* h.enable;
+        yield* Queue.take(h.connected);
+        yield* h.claude.emitAndWait(
+          F.raw({ type: "system", subtype: "status", status: null, permissionMode: "plan" }),
+        );
+        yield* h.claude.emitAndWait(F.init({ permissionMode: "plan" }));
+        yield* h.startTurn("Build it.");
+        assert.deepEqual(h.claude.permissionModeWrites(), ["default"]);
+        assert.equal(h.claude.processCount(), 1);
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("Stop keeps the process that still holds a message from the Claude app", () =>
+    Effect.gen(function* () {
+      const h = yield* makeRemoteHarness({
+        query: {
+          onInterrupt: (controller) =>
+            controller.emit(
+              F.raw({ ...F.result({ result: "" }), terminal_reason: "aborted_streaming" }),
+            ),
+        },
+      });
+      yield* h.enable;
+      yield* Queue.take(h.connected);
+      const turn = yield* h.startTurn("Start.");
+      yield* h.claude.emitAndWait(F.commandLifecycle(PHONE_PROMPT, "queued"));
+      yield* h.runtime.interruptTurn({
+        providerThread: turn.providerThread,
+        providerTurnId: h.lastProviderTurn().id,
+      });
+      assert.equal((yield* h.awaitTerminal(1)).status, "interrupted");
+      assert.equal(h.claude.closeCount(), 0);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("leaves a session another Claude app has connected alone until it is free", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const h = yield* makeRemoteHarness();
+      const sessions = path.join(h.configDir, "sessions");
+      const record = path.join(sessions, "holder.json");
+      yield* fileSystem.makeDirectory(sessions);
+      yield* fileSystem.writeFileString(
+        record,
+        `{"pid":${process.pid},"sessionId":"${NATIVE_SESSION}","bridgeSessionId":"session_other"}`,
+      );
+      yield* h.enable;
+      yield* h.harness.awaitMatchingEvent(() => remoteStatus(h)?.state === "failed", "the refusal");
+      assert.equal(remoteStatus(h)?.reason, "in_use");
+      assert.equal(h.claude.processCount(), 0);
+
+      yield* fileSystem.remove(record);
+      yield* h.enable;
+      assert.isTrue(yield* Queue.take(h.connected));
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
 });

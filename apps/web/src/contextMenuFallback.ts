@@ -133,6 +133,10 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "rect", attrs: { width: "8", height: "6", x: "5", y: "4", rx: "1" } },
     { tag: "rect", attrs: { width: "8", height: "6", x: "11", y: "14", rx: "1" } },
   ],
+  smartphone: [
+    { tag: "rect", attrs: { width: "14", height: "20", x: "5", y: "2", rx: "2", ry: "2" } },
+    { tag: "path", attrs: { d: "M12 18h.01" } },
+  ],
   "link-2": [
     { tag: "path", attrs: { d: "M9 17H7A5 5 0 0 1 7 7h2" } },
     { tag: "path", attrs: { d: "M15 7h2a5 5 0 1 1 0 10h-2" } },

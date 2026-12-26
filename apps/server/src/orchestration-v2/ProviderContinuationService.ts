@@ -261,6 +261,30 @@ export const layer = Layer.effectDiscard(
             ordinal: projection.messages.length + 1,
           }));
         const commandId = CommandId.make(`provider-continuation:${messageId}`);
+        if (request.userMessage !== undefined) {
+          const { text, joinsRunId } = request.userMessage;
+          const joinedRun =
+            joinsRunId !== undefined &&
+            (yield* threads.getThreadRecords(request.threadId, ["runs"], {
+              runIds: [joinsRunId],
+            })).runs.some((run) => run.status === "running" || run.status === "waiting");
+          const dispatched = yield* threads.dispatch({
+            type: "message.dispatch",
+            commandId,
+            threadId: request.threadId,
+            messageId,
+            text,
+            attachments: [],
+            dispatchMode:
+              joinedRun && joinsRunId !== undefined
+                ? { type: "steer_active", targetRunId: joinsRunId }
+                : { type: "queue_after_active" },
+            createdBy: "user",
+            creationSource: "provider",
+          });
+          yield* followRun(request, messageId, dispatched);
+          return;
+        }
         const dispatch = threads
           .dispatch({
             type: "message.dispatch",

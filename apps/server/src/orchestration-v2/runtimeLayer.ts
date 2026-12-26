@@ -57,6 +57,7 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import * as RemoteControlReactor from "./RemoteControlReactor.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ContextBreakdownStore from "./ContextBreakdownStore.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -447,6 +448,9 @@ export const layerScheduledTask = layerScheduledTaskProvided.pipe(Layer.provide(
 export const layerProduction = Layer.mergeAll(
   layerCommandReceiptStoreProvided,
   WorktreeBranchSync.layer.pipe(Layer.provide(layerThreadManagementProvided)),
+  RemoteControlReactor.layer.pipe(
+    Layer.provide(Layer.merge(layerOrchestratorProvided, layerProviderSessionManagerProvided)),
+  ),
   layerCore,
   layerManagedProjectFoldersProvided,
   layerThreadLaunchProvided,

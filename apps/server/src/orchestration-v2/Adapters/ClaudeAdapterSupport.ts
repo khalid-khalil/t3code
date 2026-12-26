@@ -56,6 +56,7 @@ export const ClaudeProviderCapabilities = {
     supportsModelSwitchInSession: true,
     supportsProviderSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: false,
+    supportsRemoteControl: true,
     pendingRequestsSurviveRestart: false,
   },
   threads: {
@@ -205,6 +206,21 @@ export interface ClaudeAgentSdkQuerySession {
     mode: PermissionMode,
   ) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   readonly renameSession: (title: string) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
+  readonly pid?: () => number | undefined;
+  /** Absent when the SDK has no Remote Control. `entryId` names the session in the Claude app. */
+  readonly setRemoteControl?: (
+    input:
+      | { readonly enabled: false }
+      | {
+          readonly enabled: true;
+          readonly name: string;
+          /** The entry to take over; without it Claude reuses the conversation's own. */
+          readonly entryId?: string | undefined;
+        },
+  ) => Effect.Effect<
+    { readonly url: string | undefined; readonly entryId: string | undefined },
+    ClaudeAgentSdkQueryRunnerError
+  >;
   readonly stopTask: (taskId: string) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   readonly backgroundTasks: (
     toolUseId: string,

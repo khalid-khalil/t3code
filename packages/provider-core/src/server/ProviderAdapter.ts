@@ -927,6 +927,12 @@ export interface ProviderAdapterSessionRuntime {
    */
   readonly backgroundTasksEndWithProcess?: true;
   /**
+   * True while the session must stay open although nothing runs, because the provider's own apps
+   * can send to it at any time. Unlike background work it never shows the thread as waiting, and
+   * a requested update still closes the session.
+   */
+  readonly keepOpenWhileIdle?: Effect.Effect<boolean>;
+  /**
    * Whether a network change may now end an idle session before its timeout, or unload the idle
    * thread of a shared one. Set it only if that closes the connection to the model, the agent can
    * resume the conversation, and T3 sees the background work and dev servers it started.
@@ -1057,6 +1063,23 @@ export interface ProviderAdapterSessionRuntime {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly title: string;
   }) => Effect.Effect<void, ProviderAdapterError>;
+  /**
+   * Lets the provider's own apps reach this thread, or stops that. Turning it on may start the
+   * provider process without a turn; progress and failure are reported on the provider session.
+   * Turns those apps start arrive as `userMessage` continuation requests.
+   */
+  readonly setRemoteControl?: (
+    input:
+      | { readonly enabled: false }
+      | {
+          readonly enabled: true;
+          readonly agentFeedback?: AgentFeedbackMode;
+          readonly appThread: OrchestrationV2AppThread;
+          readonly providerThread: OrchestrationV2ProviderThread;
+          readonly modelSelection: ModelSelection;
+          readonly runtimePolicy: ProviderAdapterRuntimePolicy;
+        },
+  ) => Effect.Effect<void, ProviderAdapterError>;
   readonly stopTask?: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly taskId: string;

@@ -453,6 +453,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
       readonly providerSessionId: ProviderSessionId;
       readonly initialProviderItemIdentityVersion?: 2;
     }) => Effect.Effect<void>;
+    readonly keepOpenWhileIdle?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
@@ -592,6 +593,9 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           ...(options.runtimeIdleTimeoutMs === undefined
             ? {}
             : { idleTimeoutMs: options.runtimeIdleTimeoutMs }),
+          ...(options.keepOpenWhileIdle === undefined
+            ? {}
+            : { keepOpenWhileIdle: options.keepOpenWhileIdle }),
           ...(options.hasPendingBackgroundWork === undefined
             ? {}
             : { hasPendingBackgroundWork: options.hasPendingBackgroundWork }),
@@ -714,6 +718,7 @@ function layerTest(input: {
     readonly armed: Ref.Ref<boolean>;
     readonly paused: Deferred.Deferred<void>;
   };
+  readonly keepOpenWhileIdle?: Effect.Effect<boolean>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
   readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
   readonly backgroundTasksEndWithProcess?: boolean;
@@ -775,6 +780,9 @@ function layerTest(input: {
       ...(input.startupPhase === undefined ? {} : { startupPhase: input.startupPhase }),
       ...(input.mcpConfigs === undefined ? {} : { mcpConfigs: input.mcpConfigs }),
       ...(input.beforeOpen === undefined ? {} : { beforeOpen: input.beforeOpen }),
+      ...(input.keepOpenWhileIdle === undefined
+        ? {}
+        : { keepOpenWhileIdle: input.keepOpenWhileIdle }),
       ...(input.hasPendingBackgroundWork === undefined
         ? {}
         : { hasPendingBackgroundWork: input.hasPendingBackgroundWork }),
@@ -1329,6 +1337,57 @@ it.effect("an update waits for a busy shared runtime to close before replacing i
           state,
           idleTimeoutMs: 60_000,
           hasPendingBackgroundWork: Ref.get(backgroundWork),
+          installationGateLayer: Layer.succeed(
+            ProviderInstallationGate.ProviderInstallationGate,
+            gate,
+          ),
+        }),
+      ),
+    );
+  }).pipe(Effect.provide(ProviderInstallationGate.layer)),
+);
+
+it.effect("a session its provider's app can reach stays open, and an update still closes it", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const gate = yield* ProviderInstallationGate.ProviderInstallationGate;
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-kept-open");
+      const providerSessionId = idAllocator.derive.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+      });
+      yield* eventSink.write({
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+      });
+      const runtime = yield* manager.open({
+        threadId,
+        providerSessionId,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* runtime.resumeThread({
+        providerThread: makeProviderThread({ idAllocator, threadId, providerSessionId, now }),
+      });
+      // Well past the cap on ordinary background work.
+      yield* TestClock.adjust("12 hours");
+      assert.isTrue(yield* manager.isLive(providerSessionId));
+      const updated = yield* Deferred.make<void>();
+      yield* gate
+        .update([modelSelection.instanceId], Deferred.succeed(updated, undefined))
+        .pipe(Effect.forkScoped({ startImmediately: true }));
+      yield* TestClock.adjust("2 minutes");
+      yield* Deferred.await(updated);
+      assert.isFalse(yield* manager.isLive(providerSessionId));
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          idleTimeoutMs: 60_000,
+          keepOpenWhileIdle: Effect.succeed(true),
           installationGateLayer: Layer.succeed(
             ProviderInstallationGate.ProviderInstallationGate,
             gate,

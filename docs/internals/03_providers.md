@@ -109,6 +109,20 @@ Traps that have broken multiple adapters:
   session. A detached server the agent started, such as a dev server or a database, also ends with the
   provider process, and no provider reports it. Check for a listening one before any optional
   process replacement.
+- **Prompts that start outside T3.** A provider's own app can send to a session T3 runs (Claude
+  Remote Control). The provider already has that prompt, so it reaches the thread as a `userMessage`
+  continuation request, stored as `createdBy: "user"`, `creationSource: "provider"`. An adapter must
+  never send a message with that source back to the provider, whether it arrives as a turn or a
+  steer. Derive its message id from the provider's own id, so a replay cannot add it twice.
+- **Remote Control rests on an undocumented call.** `enableRemoteControl` is in the Claude Agent SDK
+  bundle but not in its types or docs, so the adapter detects it and every failure stays outside the
+  turn path. Claude reports a phone message's text only under `--replay-user-messages`, and it
+  records the phone entry in the conversation's transcript: two processes on one conversation take
+  the entry from each other, which is why T3 checks Claude's `sessions` folder before connecting.
+  Only `RemoteControlReactor` opens a process without a turn, because it reads which conversation
+  the thread is on now; the adapter would reopen one a rewind or compaction left behind.
+  A dev server never connects unless `T3CODE_REMOTE_CONTROL_IN_DEV=1`, because it often runs on a
+  copy of real threads.
 - **Terminal settlement.** Every terminal path (completion, Stop, provider error, process exit) must
   settle open tool calls, subagents, and pending requests.
 - **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when

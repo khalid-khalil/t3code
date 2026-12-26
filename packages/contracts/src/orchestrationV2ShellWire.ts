@@ -121,6 +121,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   tags: "keep",
   group: "keep",
   coordination: "keep",
+  remoteControl: "keep",
   toolOverrides: "keep",
   lastVisitedAt: "null",
   opens: "null",
