@@ -139,6 +139,50 @@ describe("ProviderContinuationService", () => {
     }).pipe(Effect.provide(harnessLayer("continuation-message-text")), Effect.scoped),
   );
 
+  it.effect("adds a person's message from the provider's app once, as theirs", () =>
+    Effect.gen(function* () {
+      yield* createThread(threadId);
+      const messageCommitted = yield* awaitEvent(
+        (event) => event.type === "message.updated" && event.threadId === threadId,
+      );
+      const requests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+      const request = {
+        threadId,
+        providerThreadId,
+        driver,
+        detail: null,
+        messageId: MessageId.make("message:remote"),
+        // A goal command here is only text: the provider already ran it as a plain prompt.
+        userMessage: { text: "/goal ship it" },
+      };
+      yield* requests.offer(request);
+      yield* Fiber.join(messageCommitted);
+      const marker = yield* awaitEvent(
+        (event) => event.type === "message.updated" && event.payload.id === "message:remote-marker",
+      );
+      yield* requests.offer(request);
+      yield* requests.offer({
+        ...request,
+        messageId: MessageId.make("message:remote-marker"),
+        userMessage: { text: "Later" },
+      });
+      yield* Fiber.join(marker);
+
+      const projection = yield* (yield* Orchestrator.OrchestratorV2).getThreadProjection(threadId);
+      assert.deepEqual(
+        projection.messages.map(({ text, createdBy, creationSource }) => ({
+          text,
+          createdBy,
+          creationSource,
+        })),
+        [
+          { text: "/goal ship it", createdBy: "user", creationSource: "provider" },
+          { text: "Later", createdBy: "user", creationSource: "provider" },
+        ],
+      );
+    }).pipe(Effect.provide(harnessLayer("continuation-user-message")), Effect.scoped),
+  );
+
   it.effect(
     "a project-disabled instance refuses a delegated-completion wake exactly once, disposes it, and never retries",
     () =>

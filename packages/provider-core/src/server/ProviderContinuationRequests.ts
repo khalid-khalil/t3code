@@ -26,6 +26,12 @@ export interface ProviderContinuationRequest {
   /** adapter_buffered (default) ingests existing CLI output; message_text delivers app-owned wake text. */
   readonly delivery?: "adapter_buffered" | "message_text";
   readonly messageId?: MessageId;
+  /**
+   * The person's own words, sent from the provider's app rather than T3. The provider already has
+   * them, so `messageId` must be stable for the message. With `joinsRunId` the running turn took
+   * them in; otherwise they opened the buffered turn.
+   */
+  readonly userMessage?: { readonly text: string; readonly joinsRunId?: RunId };
   readonly dispatchIfCurrent?: <A, E, R>(
     effect: Effect.Effect<A, E, R>,
   ) => Effect.Effect<Option.Option<A>, E, R>;

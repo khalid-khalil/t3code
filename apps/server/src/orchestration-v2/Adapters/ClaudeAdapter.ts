@@ -49,6 +49,14 @@ import {
   isUnusedClaudeCompaction,
 } from "./claudePreparedCompaction.ts";
 import { claudeContextBreakdown } from "./claudeContextBreakdown.ts";
+import {
+  claudeBridgeStatus,
+  claudeRemoteControlFailureReason,
+  claudeRemoteControlHolder,
+  claudeRemotePrompt,
+  isClaudePromptReplay,
+  loosensClaudePermissionMode,
+} from "./claudeRemoteControl.ts";
 
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
@@ -116,6 +124,7 @@ import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isProcessAlive } from "../../serverRuntimeState.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 import { applyClaudePromptEffortPrefix, SLASH_COMMAND_PATTERN } from "@t3tools/shared/model";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
@@ -128,7 +137,7 @@ import {
 import { mcpServerVariableRecord, type ResolvedMcpServer } from "@t3tools/contracts/agentTools";
 import {
   TrimmedNonEmptyString,
-  type MessageId,
+  MessageId,
   type ProviderThreadId,
   type RunId,
   type ThreadId,
@@ -141,8 +150,10 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   isCompactionCommandMessage,
   parseGoalCommand,
+  isPermanentRemoteControlFailure,
   OrchestrationV2ProviderGoal,
   isDelegatedAppThread,
+  type OrchestrationV2RemoteControlStatus,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderFailure,
@@ -1280,6 +1291,14 @@ export type ClaudeAgentSdkProtocolLogEvent =
       readonly direction: "outgoing";
       readonly stage: "decoded";
       readonly payload: {
+        readonly type: "query.set_remote_control";
+        readonly enabled: boolean;
+      };
+    }
+  | {
+      readonly direction: "outgoing";
+      readonly stage: "decoded";
+      readonly payload: {
         readonly type: "query.rename_session";
         readonly title: string;
       };
@@ -2377,6 +2396,47 @@ export const makeClaudeQueryRunner = (
               }),
             ),
           ),
+        pid: cliPid,
+        // The SDK ships enableRemoteControl without typing or documenting it.
+        ...(typeof Reflect.get(queryRuntime, "enableRemoteControl") !== "function"
+          ? {}
+          : {
+              setRemoteControl: (remote) =>
+                Effect.tryPromise({
+                  try: async () => {
+                    const { enableRemoteControl } = queryRuntime as unknown as {
+                      enableRemoteControl: (
+                        enabled: boolean,
+                        name?: string,
+                        options?: {
+                          keepSessionOnExit: boolean;
+                          reattachSessionId?: string | undefined;
+                        },
+                      ) => Promise<unknown>;
+                    };
+                    // Kept on exit, so the next process of this conversation reuses the entry.
+                    const reply = await (remote.enabled
+                      ? enableRemoteControl.call(queryRuntime, true, remote.name, {
+                          keepSessionOnExit: true,
+                          reattachSessionId: remote.entryId,
+                        })
+                      : enableRemoteControl.call(queryRuntime, false));
+                    return {
+                      url: text(field(reply, "session_url")),
+                      entryId: text(field(reply, "bridge_session_id")),
+                    };
+                  },
+                  catch: (cause) => queryRunnerError(cause, "enableRemoteControl"),
+                }).pipe(
+                  Effect.tap(() =>
+                    logProtocolEvent({
+                      direction: "outgoing",
+                      stage: "decoded",
+                      payload: { type: "query.set_remote_control", enabled: remote.enabled },
+                    }),
+                  ),
+                ),
+            }),
         stopTask: (taskId) =>
           Effect.tryPromise({
             try: () => queryRuntime.stopTask(taskId),
@@ -2950,6 +3010,8 @@ export function makeClaudeQueryOptions(input: {
    * CLAUDE_CODE_ENABLE_CFC=1. Claude Code still lets user and managed settings turn it off.
    */
   readonly claudeInChrome?: boolean;
+  /** Echo prompts back, the only way to see the text of one sent from the Claude app. */
+  readonly replayUserMessages?: boolean;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const {
@@ -2980,6 +3042,7 @@ export function makeClaudeQueryOptions(input: {
   if (requestThinkingSummaries && extraArgs["thinking-display"] === undefined) {
     extraArgs["thinking-display"] = "summarized";
   }
+  if (input.replayUserMessages === true) extraArgs["replay-user-messages"] = null;
   const pluginDirectories =
     input.settings === undefined ? [] : claudeLaunchArgPluginDirectories(input.settings.launchArgs);
   // A bare --plugin-dir still reaches Claude, which reports the missing path.
@@ -5733,10 +5796,11 @@ function isClaudeActiveSteeringAbortResult(message: SDKResultMessage): boolean {
   );
 }
 
+// Claude already has these prompts: it woke itself, or a person sent one from the Claude app.
 function isClaudeProviderContinuationTurn(
-  input: ProviderAdapter.ProviderAdapterTurnInput,
+  input: Pick<ProviderAdapter.ProviderAdapterTurnInput, "message">,
 ): boolean {
-  return input.message.createdBy === "agent" && input.message.creationSource === "provider";
+  return input.message.creationSource === "provider";
 }
 
 function isClaudePromptEchoGatedFrame(message: SDKMessage): boolean {
@@ -6293,6 +6357,9 @@ interface ActiveClaudeTurnContext {
   // A completed result whose turn stays open while Claude still holds a steer; it settles the
   // turn if Claude drops that steer instead of starting it.
   heldResult: SDKResultMessage | undefined;
+  // Claude cut the turn off as a steer does. With no prompt left to run, someone stopped it instead.
+  cutOffAsIfSteered: boolean;
+  readonly settled: Deferred.Deferred<void>;
   // Claude can run another model than requested, such as when an organization disallows it.
   executedModel: string | undefined;
   // Fast was on when the turn started and has stayed on; turning it on later does not count.
@@ -6389,11 +6456,65 @@ interface ClaudeLiveQueryContext {
   // Root messages this process streamed; what it holds beyond the history it resumed.
   readonly emittedMessageUuids: Set<string>;
   transcriptPath: string | undefined;
+  // Launched with --replay-user-messages, without which a phone message has no text.
+  readonly replaysUserMessages: boolean;
+  // Prompts T3 sent this process; any other is someone else's.
+  readonly sentPromptUuids: Set<string>;
+  // A prompt T3 did not send has started, and its text has not been echoed yet.
+  awaitingRemotePrompt: string | undefined;
+  remoteControlOn: boolean;
+  remoteControlConnected: boolean;
+  remoteControlUrl: string | undefined;
+  // The mode changed before the first init, which then reports the Claude app's mode, not T3's.
+  modeChangedBeforeInit: boolean;
+  // Phone messages Claude holds until the running turn reads them. Only this process has them.
+  readonly queuedRemotePrompts: Set<string>;
+  // Looser modes a person granted in T3, such as "always allow edits" on an approval.
+  readonly grantedPermissionModes: Set<PermissionMode>;
+  readonly openedAtMs: number;
 }
 
 // Once T3 stops the process or its output ends, it takes no further input.
 const hasClaudeQueryEnded = (query: ClaudeLiveQueryContext): boolean =>
   query.stopping || query.streamEnded;
+
+type ClaudeRemoteControlTarget = Omit<
+  Extract<
+    Parameters<NonNullable<ProviderAdapter.ProviderAdapterSessionRuntime["setRemoteControl"]>>[0],
+    { readonly enabled: true }
+  >,
+  "enabled"
+>;
+
+const CLAUDE_REMOTE_CONTROL_TIMEOUT = "45 seconds";
+// After this many processes in a row that ended this soon, the next waits for the orchestrator's
+// next round. Stop ends one too, so the first few open again at once.
+const CLAUDE_REMOTE_CONTROL_QUICK_REOPENS = 3;
+const CLAUDE_REMOTE_CONTROL_MIN_UPTIME_MS = 60_000;
+// A rewind that never commits leaves the old conversation in place.
+const CLAUDE_REWIND_COMMIT_TIMEOUT_MS = 10 * 60_000;
+
+function claudeRemoteControlErrorText(cause: Cause.Cause<unknown>): string {
+  const error = Cause.squash(cause);
+  const source = Predicate.isObject(error) && "cause" in error ? error.cause : error;
+  return source instanceof Error ? source.message : "";
+}
+
+/** What opening a process needs; a turn has it all, and so does Remote Control without one. */
+type ClaudeQueryInput = Pick<
+  ProviderAdapter.ProviderAdapterTurnInput,
+  | "agentFeedback"
+  | "appThread"
+  | "message"
+  | "modelSelection"
+  | "nativeThreadHasTurns"
+  | "providerThread"
+  | "providerTurnOrdinal"
+  | "restartContinuationOfRunId"
+  | "resume"
+  | "runtimePolicy"
+  | "threadId"
+>;
 
 interface ActiveClaudeToolCall {
   readonly nativeItemId: string;
@@ -7304,7 +7425,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         let bypassCache: { cwd: string | null; availability: ClaudeBypassAvailability } | null =
           null;
         const queryPolicyForTurn = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+          turnInput: Pick<ProviderAdapter.ProviderAdapterTurnInput, "runtimePolicy">,
         ) {
           if (
             permissionModeForClaudeRuntimePolicy(turnInput.runtimePolicy) !== "bypassPermissions"
@@ -8060,6 +8181,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           return Ref.getUnsafe(activeTurn) === null && (live === null || live.stopping);
         };
         let reportedStartupPhase: string | undefined;
+        // Set while Remote Control should be on; read again whenever a process opens or exits.
+        let remoteControlTarget: ClaudeRemoteControlTarget | null = null;
+        let remoteControlStatus: OrchestrationV2RemoteControlStatus | undefined;
+        const sessionRecord = () =>
+          remoteControlStatus === undefined
+            ? session
+            : { ...session, remoteControl: remoteControlStatus };
         const reportStartupPhase = Effect.fn("ClaudeAdapter.reportStartupPhase")(function* (
           requested: string | undefined,
         ) {
@@ -8070,7 +8198,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             type: "provider_session.updated",
             driver: CLAUDE_PROVIDER,
             providerSession: {
-              ...session,
+              ...sessionRecord(),
               ...(phase === undefined ? {} : { startupPhase: phase }),
               updatedAt: yield* DateTime.now,
             },
@@ -11319,31 +11447,48 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             runtimeRequest,
           });
 
+        // Requests closed as cancelled whose tool may still turn out to have been allowed elsewhere.
+        const withdrawnRequests = new Map<
+          string,
+          Effect.Success<ReturnType<typeof buildApprovalRequestArtifacts>>
+        >();
         // Claude withdraws a permission request it no longer needs, for example
         // when a PermissionRequest hook answered it. Close the request and its
         // card, which would otherwise wait for an answer nothing reads.
         const cancelWithdrawnRequest = Effect.fnUntraced(function* (
           artifacts: Effect.Success<ReturnType<typeof buildApprovalRequestArtifacts>>,
+          toolUseId: string,
         ) {
+          if ((yield* Ref.get(queryContext))?.remoteControlOn === true) {
+            withdrawnRequests.set(toolUseId, artifacts);
+          }
+          yield* settleWithdrawnRequest(artifacts, undefined);
+        });
+        const settleWithdrawnRequest = Effect.fnUntraced(function* (
+          artifacts: Effect.Success<ReturnType<typeof buildApprovalRequestArtifacts>>,
+          answered: Pick<OrchestrationV2RuntimeRequest, "decision" | "answers"> | undefined,
+        ) {
+          const status = answered === undefined ? "cancelled" : "completed";
           const now = yield* DateTime.now;
           yield* Effect.all(
             [
               emitRuntimeRequest(artifacts, {
                 ...artifacts.request,
-                status: "cancelled",
+                status: answered === undefined ? "cancelled" : "resolved",
                 resolvedAt: now,
+                ...answered,
               }),
               emitProviderEvent({
                 type: "node.updated",
                 driver: CLAUDE_PROVIDER,
-                node: { ...artifacts.node, status: "cancelled", completedAt: now },
+                node: { ...artifacts.node, status, completedAt: now },
               }),
               emitProviderEvent({
                 type: "turn_item.updated",
                 driver: CLAUDE_PROVIDER,
                 turnItem: {
                   ...artifacts.turnItem,
-                  status: "cancelled",
+                  status,
                   completedAt: now,
                   updatedAt: now,
                 },
@@ -12249,6 +12394,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             );
           }
           yield* reportCliGone;
+          yield* Deferred.succeed(input.context.settled, undefined);
           yield* clearUnansweredRequestWatch(input.context);
           if (input.status === "completed") {
             settledTurnByNativeThread.set(input.context.nativeThreadId, input.context);
@@ -12665,6 +12811,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               return new Map(current).set(wakeInput.nativeThreadId, { ...latch, end: message });
             });
           }
+          const liveQuery = yield* Ref.get(queryContext);
+          // The run opens with the person's words, which Claude echoes just after its init frame.
+          if (liveQuery?.awaitingRemotePrompt !== undefined && message.type !== "result") return;
+          const opensHeldWake =
+            liveQuery?.replaysUserMessages === true &&
+            (claudeRemotePrompt(message) !== null || message.type === "assistant");
           // Open continuations only after root init, user, assistant, or result frames prove a wake began.
           // Background child frames can stream while the root is idle.
           const buffered = (yield* Ref.get(wakeBuffers)).get(wakeInput.nativeThreadId);
@@ -12681,6 +12833,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             !isResumedSubagentTaskStarted &&
             !isNativeOpaqueWakeFrame &&
             !isWakeTurnStart &&
+            !(opensHeldWake && buffered?.messages.some(isClaudeTurnStartMessage) === true) &&
             message.type !== "result"
           ) {
             return;
@@ -12741,12 +12894,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             sdkMessageLock.withPermits(1)(
               retireOfferedWake(nativeThreadId, token).pipe(Effect.andThen(announceTurnChange)),
             );
+          const remotePrompt = (buffered?.messages ?? []).map(claudeRemotePrompt).find(Boolean);
           yield* continuationRequests.offer({
             threadId: route.threadId,
             providerThreadId: route.providerThreadId,
             driver: CLAUDE_PROVIDER,
             detail: buffered?.detail ?? null,
-            ...(notification === null ? {} : { notification }),
+            ...(remotePrompt
+              ? {
+                  messageId: remotePrompt.messageId,
+                  userMessage: { text: remotePrompt.text },
+                }
+              : notification === null
+                ? {}
+                : { notification }),
             clearIfCurrent: retire,
             onRunEndedWithoutStarting: retire,
           });
@@ -13183,6 +13344,25 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
 
           const message = input.message;
+          const remotePrompt = liveQuery.replaysUserMessages ? claudeRemotePrompt(message) : null;
+          const remotePromptTurn = remotePrompt === null ? null : yield* Ref.get(activeTurn);
+          if (remotePrompt !== null && remotePromptTurn !== null) {
+            // The run it opened already carries it; one sent during a run joins that run.
+            if (remotePromptTurn.input.message.messageId !== remotePrompt.messageId) {
+              yield* continuationRequests.offer({
+                threadId: remotePromptTurn.input.threadId,
+                providerThreadId: remotePromptTurn.input.providerThread.id,
+                driver: CLAUDE_PROVIDER,
+                detail: null,
+                messageId: remotePrompt.messageId,
+                userMessage: {
+                  text: remotePrompt.text,
+                  joinsRunId: remotePromptTurn.input.runId,
+                },
+              });
+            }
+            return;
+          }
           if (message.type === "prompt_suggestion") {
             // Arrives after `result`; offer it only while the completed turn is still the latest.
             // A continuation can settle from buffered frames first, so its suggestion may be a user turn's.
@@ -14964,6 +15144,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             const wasSteered = (yield* Ref.get(steeredTurns)).has(context.providerTurnId);
             absorbHeldResult(context);
             if (!interrupted && wasSteered && isClaudeActiveSteeringAbortResult(message)) {
+              context.cutOffAsIfSteered = liveQuery.replaysUserMessages;
               const cutOffReply = context.assistant.lastReply;
               context.assistant.lastReply = null;
               if (message.terminal_reason === "aborted_streaming") {
@@ -15621,7 +15802,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 }),
               ),
             );
-            if (!(yield* Deferred.isDone(answers))) yield* cancelWithdrawnRequest(artifacts);
+            if (!(yield* Deferred.isDone(answers)))
+              yield* cancelWithdrawnRequest(artifacts, nativeRequestId);
             return callbackOptions.signal.aborted
               ? ({
                   behavior: "deny",
@@ -15761,9 +15943,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               }),
             ),
           );
-          if (!(yield* Deferred.isDone(decision))) yield* cancelWithdrawnRequest(artifacts);
+          if (!(yield* Deferred.isDone(decision)))
+            yield* cancelWithdrawnRequest(artifacts, nativeRequestId);
 
-          return permissionResultFromDecision({
+          const permissionResult = permissionResultFromDecision({
             toolName,
             ...resolvedDecision,
             toolInput,
@@ -15773,6 +15956,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ? {}
               : { suggestions: callbackOptions.suggestions }),
           });
+          if (permissionResult.behavior === "allow") {
+            const granted = (yield* Ref.get(queryContext))?.grantedPermissionModes;
+            for (const update of permissionResult.updatedPermissions ?? []) {
+              if (update.type === "setMode") granted?.add(update.mode);
+            }
+          }
+          return permissionResult;
         });
 
         const canUseTool: CanUseTool = (toolName, toolInput, callbackOptions) =>
@@ -16203,11 +16393,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const routedCatalogFor = (live: ClaudeLiveQueryContext) =>
           routeModelCatalog(modelCatalog, live.settingsCwd, live.launchArgSettings);
 
+        // The next turn applies its own selection again.
+        const forgetLiveSelection = (live: ClaudeLiveQueryContext) => {
+          live.selection = { ...live.selection, queryIdentity: "" };
+          autoCompactThresholds.delete(live.nativeThreadId);
+        };
+        let applyingSelection = false;
         const applySelectionLiveUnlocked = Effect.fnUntraced(function* (
           live: ClaudeLiveQueryContext,
           selection: CompiledClaudeModelSelection,
         ) {
           live.pendingSelection = undefined;
+          applyingSelection = true;
           if (selection.settings.fastMode !== true) {
             // Claude can answer at standard speed before it acknowledges the change.
             const running = yield* Ref.get(activeTurn);
@@ -16223,10 +16420,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             Effect.andThen(
               live.query.applyFlagSettings(claudeLiveSelectionFlagSettings(selection)),
             ),
-            Effect.tapError(() =>
+            Effect.tapError(() => Effect.sync(() => forgetLiveSelection(live))),
+            Effect.ensuring(
               Effect.sync(() => {
-                live.selection = { ...live.selection, queryIdentity: "" };
-                autoCompactThresholds.delete(live.nativeThreadId);
+                applyingSelection = false;
               }),
             ),
           );
@@ -16269,7 +16466,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           );
 
         const openQuery = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+          turnInput: ClaudeQueryInput,
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
         ) {
@@ -16334,6 +16531,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             );
             yield* awaitSelectionApply;
             if (
+              // A person in the Claude app keeps the model picked there until T3's next message.
+              turnInput.message.createdBy === "agent" &&
               existing.selection.queryIdentity !== continuationSelection.queryIdentity &&
               canApplyClaudeSelectionLive(existing.selection, continuationSelection) &&
               (existing.selection.apiModelId === continuationSelection.apiModelId ||
@@ -16379,8 +16578,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             // The SDK fixes suggestions at launch. Resume with the new option only when no work
             // would be lost, and keep a warm query enabled across automated wakes while the setting is on.
             if (
-              existing.options.promptSuggestions !== promptSuggestions &&
-              (promptSuggestions || !promptSuggestionsSetting) &&
+              // A connected session keeps its process, or the Claude app would drop on every change.
+              (remoteControlTarget === null
+                ? existing.options.promptSuggestions !== promptSuggestions &&
+                  (promptSuggestions || !promptSuggestionsSetting)
+                : !existing.replaysUserMessages) &&
               !keepsWork &&
               !heldTurnNotificationsByNativeThread.has(nativeThreadId) &&
               !sessionCronsByNativeThread.has(nativeThreadId) &&
@@ -16468,7 +16670,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           ) {
             // A denied ExitPlanMode leaves Claude in plan mode. Restore only from plan:
             // Auto/default may reflect a policy restriction that forbids restoring bypass.
-            if (existing.permissionMode === "plan" && existing.openedPermissionMode !== "plan") {
+            // The Claude app can tighten the mode too, which T3 would keep showing as the looser one.
+            const tightenedRemotely =
+              existing.remoteControlOn &&
+              existing.openedPermissionMode !== "auto" &&
+              loosensClaudePermissionMode(existing.permissionMode, existing.openedPermissionMode);
+            if (
+              tightenedRemotely ||
+              (existing.permissionMode === "plan" && existing.openedPermissionMode !== "plan")
+            ) {
               existing.permissionMode = yield* existing.query
                 .setPermissionMode(existing.openedPermissionMode)
                 .pipe(
@@ -16642,6 +16852,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
             claudeInChrome,
+            replayUserMessages: remoteControlTarget !== null,
           });
           if (shouldResume) {
             yield* adoptClaudeSessionTaskList({
@@ -16774,6 +16985,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ),
             emittedMessageUuids: new Set(),
             transcriptPath: undefined,
+            replaysUserMessages: remoteControlTarget !== null,
+            sentPromptUuids: new Set(),
+            awaitingRemotePrompt: undefined,
+            remoteControlOn: false,
+            remoteControlConnected: false,
+            remoteControlUrl: undefined,
+            modeChangedBeforeInit: false,
+            queuedRemotePrompts: new Set(),
+            grantedPermissionModes: new Set(),
+            openedAtMs: yield* Clock.currentTimeMillis,
           };
           // One step, so the replaced process cannot exit between the install and the handoff.
           yield* Ref.update(queryContext, (replaced) => {
@@ -16829,8 +17050,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     !context.receivedInit
                   ) {
                     firstInit = true;
-                    context.openedPermissionMode =
-                      message.permissionMode ?? context.openedPermissionMode;
+                    if (!context.modeChangedBeforeInit) {
+                      context.openedPermissionMode =
+                        message.permissionMode ?? context.openedPermissionMode;
+                    }
                     context.receivedInit = true;
                     context.capabilities = new Set(message.capabilities ?? []);
                     context.claudeCodeVersion = message.claude_code_version;
@@ -16918,6 +17141,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   ) {
                     return;
                   }
+                  if (yield* takeRemoteControlFrame(context, message)) return;
                   yield* handleSdkMessage({ query: querySession, message });
                   if (isInit) {
                     const turn = yield* Ref.get(activeTurn);
@@ -16957,6 +17181,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   current?.query === querySession ? [true, null] : [false, current],
                 );
                 if (ownsLiveQuery) {
+                  endedProcessExit = querySession.exited ?? Effect.void;
                   yield* finalizeActiveTurnAfterQueryExit(
                     context,
                     exit._tag === "Failure" ? exit.cause : undefined,
@@ -16965,6 +17190,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     context.nativeThreadId,
                     context.stopping ? "interrupted" : "failed",
                   );
+                  yield* reportRemoteControlProcessGone(context);
                 } else {
                   yield* endSubagentsOfReplacedQuery(context);
                 }
@@ -16975,6 +17201,369 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             Effect.forkIn(sessionScope),
           );
           return context;
+        });
+
+        // One process per session, whether a turn or Remote Control opens it.
+        const queryOpenLock = yield* Semaphore.make(1);
+        const remoteControlLock = yield* Semaphore.make(1);
+        let startingTurns = 0;
+        let shortLivedProcesses = 0;
+        let endedProcessExit: Effect.Effect<void> = Effect.void;
+        let remoteControlEntry:
+          | { readonly nativeThreadId: string; readonly id: string }
+          | undefined;
+        // After a rewind, until the orchestrator committed it. Opening the conversation it still
+        // names would bring the removed turns back.
+        let rewind:
+          | {
+              readonly until: number;
+              to?: Pick<
+                OrchestrationV2ProviderThread,
+                "nativeThreadRef" | "nativeConversationHeadRef"
+              >;
+            }
+          | undefined;
+
+        const reportRemoteControl = Effect.fn("ClaudeAdapter.reportRemoteControl")(function* (
+          status: OrchestrationV2RemoteControlStatus | undefined,
+        ) {
+          if (
+            status?.state === remoteControlStatus?.state &&
+            status?.reason === remoteControlStatus?.reason &&
+            status?.url === remoteControlStatus?.url
+          ) {
+            return;
+          }
+          remoteControlStatus = status;
+          yield* emitProviderEvent({
+            type: "provider_session.updated",
+            driver: CLAUDE_PROVIDER,
+            providerSession: { ...runtime.providerSession, updatedAt: yield* DateTime.now },
+          });
+        });
+
+        // Another Claude app can have this conversation open and connected. Connecting here would
+        // take its entry, and it would then take it back.
+        const remoteControlHeldElsewhere = Effect.fnUntraced(function* (nativeThreadId: string) {
+          const ownPid = (yield* Ref.get(queryContext))?.query.pid?.();
+          const directory = path.join(path.dirname(yield* claudeProjectsDir), "sessions");
+          const names = yield* fileSystem
+            .readDirectory(directory)
+            .pipe(Effect.orElseSucceed(() => []));
+          for (const name of names) {
+            if (!name.endsWith(".json")) continue;
+            const record = yield* fileSystem
+              .readFileString(path.join(directory, name))
+              .pipe(Effect.orElseSucceed(() => ""));
+            const pid = claudeRemoteControlHolder(record, nativeThreadId);
+            if (pid !== null && pid !== ownPid && isProcessAlive(pid)) return true;
+          }
+          return false;
+        });
+
+        const openForRemoteControl = Effect.fnUntraced(function* (
+          target: ClaudeRemoteControlTarget,
+          nativeThreadId: string,
+          mayOpen: boolean,
+        ) {
+          const current = yield* Ref.get(queryContext);
+          if (current !== null && !hasClaudeQueryEnded(current) && current.replaysUserMessages) {
+            return current;
+          }
+          if (!mayOpen) return null;
+          // The turn opens or keeps its own process; this runs again once it started or settled.
+          if (startingTurns > 0 || (yield* Ref.get(activeTurn)) !== null) return null;
+          if (
+            current !== null &&
+            !hasClaudeQueryEnded(current) &&
+            ((yield* liveProcessRunsBackgroundWork(current)) ||
+              (yield* current.query.hasListeningServer))
+          ) {
+            return null;
+          }
+          // Without a conversation there is nothing to resume; the first message opens it.
+          if (!(yield* Ref.get(openedNativeThreads)).has(nativeThreadId)) return null;
+          const input: ClaudeQueryInput = {
+            ...target,
+            threadId: target.appThread.id,
+            nativeThreadHasTurns: true,
+            providerTurnOrdinal: 1,
+            // Decides launch options only, and must decide them as the user's next message will.
+            message: {
+              messageId: MessageId.make("message:claude-remote-control"),
+              text: "",
+              attachments: [],
+              createdBy: "user",
+              creationSource: "web",
+            },
+          };
+          const opened = yield* openQuery(input, nativeThreadId, yield* queryPolicyForTurn(input));
+          // Kept for work it owes, such as a wakeup. Without echoes a phone message has no text.
+          return opened.replaysUserMessages ? opened : null;
+        });
+
+        const failRemoteControl = (reason: string) =>
+          reportRemoteControl({ state: "failed", reason });
+
+        const connectRemoteControl = Effect.fn("ClaudeAdapter.connectRemoteControl")(function* (
+          mayOpen: boolean,
+        ) {
+          const target = remoteControlTarget;
+          const running = yield* Ref.get(queryContext);
+          const asked =
+            running !== null && !hasClaudeQueryEnded(running) && running.remoteControlOn;
+          if (target === null) {
+            // Asked also after a failure: Claude keeps trying, and could connect again on its own.
+            if (asked) {
+              const stopped = yield* (
+                running.query.setRemoteControl?.({ enabled: false }) ?? Effect.undefined
+              ).pipe(Effect.timeout(CLAUDE_REMOTE_CONTROL_TIMEOUT), Effect.isSuccess);
+              if (remoteControlTarget !== null) return;
+              if (!stopped) {
+                // Still reachable. Ending the process is certain, but not under a running turn.
+                if (startingTurns > 0 || (yield* Ref.get(activeTurn)) !== null) return;
+                yield* running.query.close.pipe(Effect.ignore);
+              }
+              running.remoteControlOn = false;
+            }
+            yield* reportRemoteControl(undefined);
+            return;
+          }
+          // The Claude app could widen the mode past an administrator's ceiling, if only briefly.
+          if (target.runtimePolicy.maxRuntimeMode !== undefined) {
+            yield* failRemoteControl("managed");
+            return;
+          }
+          if (asked && remoteControlStatus?.state !== "failed") return;
+          if (remoteControlStatus?.state !== "failed") {
+            yield* reportRemoteControl({ state: "connecting" });
+          }
+          const nativeThreadId = resolveAdoptedNativeThreadId(
+            yield* getNativeThreadId(target.providerThread),
+          );
+          // T3's own last process must not count as another app.
+          yield* endedProcessExit.pipe(Effect.timeoutOption("10 seconds"));
+          if (yield* remoteControlHeldElsewhere(nativeThreadId)) {
+            yield* failRemoteControl("in_use");
+            return;
+          }
+          const live = yield* queryOpenLock.withPermits(1)(
+            openForRemoteControl(target, nativeThreadId, mayOpen),
+          );
+          if (live === null || remoteControlTarget !== target) return;
+          if (live.query.setRemoteControl === undefined) {
+            yield* failRemoteControl("unsupported");
+            return;
+          }
+          yield* applySessionTitle(live.query, live.nativeThreadId, target.appThread.title);
+          // Set first, and kept on failure: an unanswered request can still connect later.
+          live.remoteControlOn = true;
+          const entry = remoteControlEntry;
+          const { url, entryId } = yield* live.query
+            .setRemoteControl({
+              enabled: true,
+              name: target.appThread.title,
+              // Compaction can move the thread to a new conversation, which has no entry yet.
+              ...(entry !== undefined && entry.nativeThreadId !== live.nativeThreadId
+                ? { entryId: entry.id }
+                : {}),
+            })
+            .pipe(Effect.timeout(CLAUDE_REMOTE_CONTROL_TIMEOUT));
+          live.remoteControlUrl = url;
+          if (entryId !== undefined) {
+            remoteControlEntry = { nativeThreadId: live.nativeThreadId, id: entryId };
+          }
+          yield* reportRemoteControl({
+            state: live.remoteControlConnected ? "connected" : "connecting",
+            ...(url === undefined ? {} : { url }),
+          });
+        });
+
+        // Remote Control is an extra: whatever it meets, turns go on. Only the orchestrator's word
+        // may open a process, because it read which conversation the thread is on now.
+        const syncRemoteControl = (mayOpen: boolean): Effect.Effect<void> =>
+          Effect.suspend(() =>
+            remoteControlTarget === null && remoteControlStatus === undefined
+              ? Effect.void
+              : remoteControlLock
+                  .withPermits(1)(connectRemoteControl(mayOpen))
+                  .pipe(
+                    Effect.catchCause((cause) =>
+                      Effect.logWarning("orchestration-v2.claude-remote-control-failed", {
+                        providerSessionId: input.providerSessionId,
+                        cause,
+                      }).pipe(
+                        Effect.andThen(
+                          failRemoteControl(
+                            claudeRemoteControlFailureReason(claudeRemoteControlErrorText(cause)),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Effect.forkIn(sessionScope),
+                    Effect.asVoid,
+                  ),
+          );
+
+        // Stop ends the process, and so can a crash; the Claude app needs one to talk to. Reporting
+        // `connecting` asks the orchestrator for the thread's current conversation, which opens it.
+        const reportRemoteControlProcessGone = Effect.fnUntraced(function* (
+          closed: ClaudeLiveQueryContext,
+        ) {
+          if (remoteControlTarget === null) return;
+          const upFor = (yield* Clock.currentTimeMillis) - closed.openedAtMs;
+          shortLivedProcesses =
+            upFor < CLAUDE_REMOTE_CONTROL_MIN_UPTIME_MS ? shortLivedProcesses + 1 : 0;
+          yield* shortLivedProcesses > CLAUDE_REMOTE_CONTROL_QUICK_REOPENS
+            ? failRemoteControl("error")
+            : reportRemoteControl({ state: "connecting" });
+        });
+
+        /** Handles what only Remote Control adds to the stream. True when the frame ends here. */
+        const takeRemoteControlFrame = Effect.fnUntraced(function* (
+          live: ClaudeLiveQueryContext,
+          message: SDKMessage,
+        ) {
+          const bridge = claudeBridgeStatus(message);
+          if (bridge !== null) {
+            live.remoteControlConnected = bridge.state === "connected";
+            if (remoteControlTarget === null) return true;
+            if (bridge.state === "failed") {
+              yield* failRemoteControl(bridge.reason ?? "error");
+            } else {
+              yield* reportRemoteControl({
+                state: bridge.state,
+                ...(live.remoteControlUrl === undefined ? {} : { url: live.remoteControlUrl }),
+              });
+            }
+            return true;
+          }
+          if (!live.replaysUserMessages) return false;
+          if (
+            message.type === "system" &&
+            message.subtype === "status" &&
+            message.permissionMode !== undefined &&
+            !live.receivedInit
+          ) {
+            live.modeChangedBeforeInit = true;
+          }
+          if (
+            message.type === "system" &&
+            message.subtype === "status" &&
+            message.permissionMode !== undefined &&
+            !live.grantedPermissionModes.has(message.permissionMode) &&
+            loosensClaudePermissionMode(live.openedPermissionMode, message.permissionMode)
+          ) {
+            // The thread's mode is T3's to widen. Unanswered, the session leaves the Claude app.
+            yield* live.query.setPermissionMode(live.openedPermissionMode).pipe(
+              Effect.timeout("10 seconds"),
+              Effect.catch((cause) =>
+                Effect.logWarning("orchestration-v2.claude-remote-mode-not-restored", {
+                  providerSessionId: input.providerSessionId,
+                  cause,
+                }).pipe(Effect.andThen(live.query.close), Effect.ignore),
+              ),
+              Effect.forkIn(sessionScope),
+            );
+            return false;
+          }
+          const lifecycle = claudePromptLifecycle(message);
+          if (lifecycle !== null) {
+            if (lifecycle.state === "queued" && !live.sentPromptUuids.has(lifecycle.uuid)) {
+              live.queuedRemotePrompts.add(lifecycle.uuid);
+            } else {
+              live.queuedRemotePrompts.delete(lifecycle.uuid);
+            }
+            const turn = yield* Ref.get(activeTurn);
+            if (turn?.cutOffAsIfSteered === true) {
+              if (lifecycle.state === "started") {
+                turn.cutOffAsIfSteered = false;
+              } else if (
+                lifecycle.state === "cancelled" &&
+                live.queuedRemotePrompts.size === 0 &&
+                [...turn.pendingSteers.keys()].every((uuid) => uuid === lifecycle.uuid)
+              ) {
+                yield* finalizeActiveTurn({
+                  context: turn,
+                  status: "interrupted",
+                  completedAt: yield* DateTime.now,
+                });
+              }
+            }
+            if (lifecycle.state === "started" && !live.sentPromptUuids.has(lifecycle.uuid)) {
+              live.awaitingRemotePrompt = lifecycle.uuid;
+            } else if (lifecycle.uuid === live.awaitingRemotePrompt) {
+              live.awaitingRemotePrompt = undefined;
+            }
+            return false;
+          }
+          if (message.type === "assistant" || message.type === "result") {
+            live.awaitingRemotePrompt = undefined;
+            if (message.type === "result") withdrawnRequests.clear();
+            return false;
+          }
+          for (const result of claudeToolResultBlocksFromUserMessage(message)) {
+            const artifacts = withdrawnRequests.get(result.tool_use_id);
+            if (artifacts === undefined) continue;
+            withdrawnRequests.delete(result.tool_use_id);
+            // Claude never says how the app answered, but only an allowed tool succeeds.
+            if (field(result, "is_error") !== true) {
+              const answers = field(field(message, "tool_use_result"), "answers");
+              yield* settleWithdrawnRequest(
+                artifacts,
+                artifacts.request.kind === "user_input"
+                  ? { answers: Predicate.isObject(answers) ? { ...answers } : {} }
+                  : { decision: "accept" },
+              );
+            }
+          }
+          if (isClaudeLocalCommandEcho(message) && !applyingSelection) {
+            forgetLiveSelection(live);
+            return false;
+          }
+          if (!isClaudePromptReplay(message)) return false;
+          if (claudeRemotePrompt(message) === null) return true;
+          if (message.uuid !== undefined && live.sentPromptUuids.has(message.uuid)) return true;
+          live.awaitingRemotePrompt = undefined;
+          // The Claude app may have changed the model or effort, so T3's next message sets its own.
+          forgetLiveSelection(live);
+          return false;
+        });
+
+        const setRemoteControl: NonNullable<
+          ProviderAdapter.ProviderAdapterSessionRuntime["setRemoteControl"]
+        > = Effect.fn("ClaudeAdapter.setRemoteControl")(function* (request) {
+          if (!request.enabled) {
+            remoteControlTarget = null;
+            yield* syncRemoteControl(false);
+            return;
+          }
+          const { enabled: _enabled, ...target } = request;
+          if (rewind !== undefined && (yield* Clock.currentTimeMillis) < rewind.until) {
+            const { nativeThreadRef, nativeConversationHeadRef } = target.providerThread;
+            if (
+              rewind.to === undefined ||
+              rewind.to.nativeThreadRef?.nativeId !== nativeThreadRef?.nativeId ||
+              rewind.to.nativeConversationHeadRef?.nativeId !== nativeConversationHeadRef?.nativeId
+            ) {
+              return;
+            }
+          }
+          rewind = undefined;
+          remoteControlTarget = target;
+          const nativeThreadId = target.providerThread.nativeThreadRef?.nativeId;
+          if (nativeThreadId != null) {
+            // Without a turn in this session, a message from the Claude app has no thread to go to.
+            yield* Ref.update(lastTurnRouteByNativeThread, (current) =>
+              current.has(nativeThreadId)
+                ? current
+                : new Map(current).set(nativeThreadId, {
+                    threadId: target.appThread.id,
+                    providerThreadId: target.providerThread.id,
+                  }),
+            );
+          }
+          yield* syncRemoteControl(true);
         });
 
         const startTurn = Effect.fn("ClaudeAdapter.startTurn")(
@@ -17143,7 +17732,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     );
             const [querySession] = yield* Effect.all(
               [
-                openQuery(turnInput, nativeThreadId, queryPolicy),
+                queryOpenLock.withPermits(1)(openQuery(turnInput, nativeThreadId, queryPolicy)),
                 promptUuid !== null && !needsSkillsBeforeMessage ? loadTurnSkills : Effect.void,
               ],
               { concurrency: "unbounded" },
@@ -17236,6 +17825,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               steerBackgroundMoves: new Map(),
               unresolvedToolUseBatches: new Map(),
               heldResult: undefined,
+              cutOffAsIfSteered: false,
+              settled: yield* Deferred.make<void>(),
               executedModel: undefined,
               fastRequested: querySession.selection.settings.fastMode === true,
               fastModeReplySpeed: undefined,
@@ -17275,6 +17866,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 querySession.lastTurn = context;
                 return [true, current];
               });
+              if (attached) {
+                if (promptUuid !== null) querySession.sentPromptUuids.add(promptUuid);
+              }
               if (!attached) {
                 yield* Ref.update(activeTurn, (current) => (current === context ? null : current));
                 return yield* new ProviderAdapter.ProviderAdapterProtocolError({
@@ -17557,7 +18151,17 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             }
           },
           (effect, turnInput) =>
-            effect.pipe(
+            Effect.suspend(() => {
+              startingTurns += 1;
+              rewind = undefined;
+              return effect;
+            }).pipe(
+              Effect.ensuring(
+                Effect.suspend(() => {
+                  startingTurns -= 1;
+                  return syncRemoteControl(false);
+                }),
+              ),
               Effect.scoped,
               Effect.onError(() =>
                 Ref.get(activeTurn).pipe(
@@ -17638,6 +18242,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   ),
                 ),
               );
+              // Only this process has the messages the Claude app sent meanwhile. It runs them next.
+              if (existing.queuedRemotePrompts.size > 0) {
+                const settled = yield* Deferred.await(currentTurn.settled).pipe(
+                  Effect.timeoutOption("10 seconds"),
+                );
+                if (Option.isSome(settled)) return;
+              }
               yield* existing.query.close.pipe(Effect.ignore);
             }
             const closed = yield* Deferred.await(existing.closed).pipe(
@@ -17691,6 +18302,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 driver: CLAUDE_PROVIDER,
                 detail: `Claude provider turn ${turnInput.providerTurnId} is not the active turn.`,
               });
+            }
+            // Claude read this one before T3 heard of it; the steer only records it on the run.
+            if (turnInput.message.creationSource === "provider") {
+              yield* emitSteerStatus(currentTurn, turnInput.message.messageId, "completed");
+              return;
             }
             // A skill expands only from a `/name` block, which Claude Code holds for a turn of its own,
             // so a steer naming one would sit unread until this turn ends. Declining runs it next.
@@ -17815,6 +18431,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               }
               // Register before offering: Claude can start the steer and end the turn before offer returns.
               currentTurn.steerUuids.add(steerUuid);
+              existing.sentPromptUuids.add(steerUuid);
               currentTurn.pendingSteers.set(steerUuid, {
                 messageId,
                 text: turnInput.message.text,
@@ -18480,11 +19097,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           providerSessionId: input.providerSessionId,
           get providerSession() {
             const phase = reportedStartupPhase ?? (nextTurnLaunches() ? "launch" : undefined);
-            return phase === undefined ? session : { ...session, startupPhase: phase };
+            return phase === undefined
+              ? sessionRecord()
+              : { ...sessionRecord(), startupPhase: phase };
           },
           getModelContextWindow: (selection) => claudeContextWindow(selection) ?? undefined,
           events: Stream.fromEffectRepeat(Queue.take(events)),
           backgroundTasksEndWithProcess: true,
+          keepOpenWhileIdle: Effect.sync(
+            () =>
+              remoteControlTarget !== null && !isPermanentRemoteControlFailure(remoteControlStatus),
+          ),
+          setRemoteControl,
           // Finished background work owes Claude a wake. From waking up to its first answer, only the
           // turn it asked for shows that Claude works.
           releaseOnNetworkChange: Effect.gen(function* () {
@@ -19108,6 +19732,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 });
               }
 
+              rewind = {
+                until: (yield* Clock.currentTimeMillis) + CLAUDE_REWIND_COMMIT_TIMEOUT_MS,
+              };
               const nativeThreadId = yield* getNativeThreadId(rollbackInput.providerThread);
               yield* closeLiveQueryForNativeThread(nativeThreadId);
               // The rewound history may no longer hold the turns that carried app notes.
@@ -19180,6 +19807,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             },
             (effect, rollbackInput) =>
               effect.pipe(
+                Effect.tap(({ providerThread }) =>
+                  Effect.sync(() => {
+                    if (rewind !== undefined) rewind.to = providerThread;
+                  }),
+                ),
+                Effect.tapError(() => Effect.sync(() => (rewind = undefined))),
                 Effect.mapError((cause) =>
                   isProviderAdapterRollbackThreadError(cause)
                     ? cause

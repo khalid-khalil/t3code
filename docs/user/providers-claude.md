@@ -60,6 +60,28 @@ When the [Claude in Chrome extension](https://code.claude.com/docs/en/chrome) is
 - Turning off **Settings → Browser → Agent browser access** only stops T3 Code from turning it on automatically. Your explicit Claude in Chrome settings still apply. Project settings cannot turn it on.
 - Claude acts on sites under your normal Claude permissions. Your permission mode and rules decide when it asks first.
 
+## Remote Control from the Claude app
+
+With Remote Control on, a thread also appears under **Code** in the Claude mobile app and on
+claude.ai. Read it there, send messages, answer questions and approvals, or stop a turn. Everything
+shows up in the T3 Code thread too.
+
+It is on for top-level Claude threads with the word "master" in the title. To change one thread,
+open its title menu and choose **Remote Control**. Your choice wins over the title. A phone icon in
+the thread header shows whether it is connected and why not.
+
+- The thread runs on this computer, so the computer must be awake and T3 Code running.
+- Anyone signed in to your Claude account can use the thread. It keeps the permission mode set in
+  T3 Code, so in Full access a message from the phone can run any command. The Claude app can't
+  loosen that mode.
+- Remote Control keeps a Claude Code process running for the thread, about half a gigabyte to one
+  gigabyte with several MCP servers.
+- A model picked in the Claude app lasts until the next message you send from T3 Code.
+- If the Claude desktop app has the same session connected, T3 Code leaves it alone. Close it there,
+  and T3 Code connects within five minutes.
+- Turning it off or archiving the thread disconnects it. The old entry can stay listed as offline in
+  the Claude app until you archive it there.
+
 ## OpenRouter and local routers
 
 Create a separate Claude instance with its own config directory (e.g. `~/.claude_openrouter`, after running `/logout` if it had a cached Anthropic login) and set **Environment variables**:

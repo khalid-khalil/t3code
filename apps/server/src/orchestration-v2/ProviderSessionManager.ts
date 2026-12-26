@@ -1217,10 +1217,13 @@ export const layerWithOptions = (
         const {
           startupPhase: _startupPhase,
           startupPhaseThreadId: _startupPhaseThreadId,
+          remoteControl,
           ...providerSession
         } = input.entry.runtime.providerSession;
         const payload: OrchestrationV2ProviderSession = {
           ...providerSession,
+          // A closed session is not reachable; only why it could not be stays true.
+          ...(remoteControl?.state === "failed" ? { remoteControl } : {}),
           status: releaseStatusFor(input.reason),
           ...(providerSession.extensionStatuses === undefined ? {} : { extensionStatuses: [] }),
           updatedAt: now,
@@ -2057,6 +2060,8 @@ export const layerWithOptions = (
         function* (input: {
           readonly providerSessionId: ProviderSessionId;
           readonly idleFiber: Fiber.Fiber<unknown, unknown>;
+          /** The process is no longer worth keeping, only the work in it. */
+          readonly outdated?: true;
         }): Effect.fn.Return<void | "retry"> {
           const current = yield* Ref.get(sessions);
           const key = sessionKey(input.providerSessionId);
@@ -2083,9 +2088,19 @@ export const layerWithOptions = (
           const hasListeningAgentServer = runtimeProcessBound
             ? false
             : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
+          // An update that waits for this session closes it; Remote Control then opens the new one.
+          const keptOpen =
+            probedRuntime.keepOpenWhileIdle !== undefined &&
+            input.outdated !== true &&
+            !(
+              entry.requestIdleRelease !== undefined &&
+              (yield* Deferred.isDone(entry.requestIdleRelease))
+            ) &&
+            (yield* probedRuntime.keepOpenWhileIdle);
           const hasPendingWork =
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
+            keptOpen ||
             // Releasing the session drops its background copies, while preparing and once ready.
             (yield* Ref.get(entry.preparingCompactions)) > 0 ||
             (yield* Ref.get(entry.readyCompactions)).size > 0 ||
@@ -2101,7 +2116,7 @@ export const layerWithOptions = (
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
-            const processBound = runtimeProcessBound || hasListeningAgentServer;
+            const processBound = runtimeProcessBound || hasListeningAgentServer || keptOpen;
             if (processBound || now - pinnedSinceMs < maxIdlePinMs) {
               const shouldContinuePin = yield* Ref.modify(sessions, (latest) => {
                 const latestEntry = latest.get(key);
@@ -2183,7 +2198,11 @@ export const layerWithOptions = (
       ) {
         const { providerSessionId } = entry.runtime;
         if (!entry.supportsMultipleProviderThreads && entry.idleFiber !== null) {
-          yield* releaseIfStillIdle({ providerSessionId, idleFiber: entry.idleFiber });
+          yield* releaseIfStillIdle({
+            providerSessionId,
+            idleFiber: entry.idleFiber,
+            outdated: true,
+          });
         }
         for (const [providerThreadId, { threadId: owner, generation }] of entry.idleThreadUnloads) {
           if (owner !== threadId) continue;
@@ -3261,6 +3280,18 @@ export const layerWithOptions = (
                     Effect.ensuring(releaseReadyCompaction(prepared)),
                   ),
               }),
+          ...(runtime.setRemoteControl === undefined
+            ? {}
+            : {
+                setRemoteControl: (input) =>
+                  agentFeedbackMode.pipe(
+                    Effect.flatMap((agentFeedback) =>
+                      runtime.setRemoteControl!(
+                        input.enabled ? { ...input, agentFeedback } : input,
+                      ),
+                    ),
+                  ),
+              }),
           steerTurn: (input) =>
             observeActivity(providerSessionId, touchActivity(providerSessionId)).pipe(
               Effect.andThen(prepareTextCache(input.message.attachments)),
@@ -3975,6 +4006,7 @@ export const layerWithOptions = (
                   yield* releaseIfStillIdle({
                     providerSessionId: input.providerSessionId,
                     idleFiber: latest.idleFiber,
+                    outdated: true,
                   });
                 }
                 existing = (yield* Ref.get(sessions)).get(key);

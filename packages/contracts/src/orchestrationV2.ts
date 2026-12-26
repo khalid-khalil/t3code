@@ -381,6 +381,8 @@ export const OrchestrationV2SessionCapabilities = Schema.Struct({
   supportsProviderSwitchingViaHandoff: Schema.Boolean,
   supportsRuntimeModeSwitchInSession: Schema.Boolean,
   pendingRequestsSurviveRestart: Schema.Boolean,
+  // The provider's own apps can open a T3 session and send to it. Absent reads false.
+  supportsRemoteControl: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2SessionCapabilities = typeof OrchestrationV2SessionCapabilities.Type;
 
@@ -720,6 +722,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** Absent from older servers, and from threads never put under a coordinator. */
   coordination: Schema.optional(Schema.NullOr(OrchestrationV2ThreadCoordination)),
+  /** The user's Remote Control choice. Null or absent: `threadWantsRemoteControl` decides. */
+  remoteControl: Schema.optional(Schema.NullOr(Schema.Boolean)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
@@ -779,10 +783,36 @@ export function applyOrchestrationV2ThreadVisit<Thread extends OrchestrationV2Ap
 
 /** A thread another agent drives: a local subagent or a task delegated from a linked environment. */
 export const isDelegatedAppThread = (
-  thread: Pick<OrchestrationV2AppThread, "lineage" | "delegatedFrom">,
+  thread: Pick<OrchestrationV2AppThread, "lineage"> & {
+    readonly delegatedFrom?: OrchestrationV2AppThread["delegatedFrom"] | null;
+  },
 ): boolean =>
   // MCP-launched threads store `delegatedFrom: null` at runtime, so check both absent shapes.
   thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
+
+/**
+ * Whether a thread should stay reachable from its provider's own apps. An explicit choice wins;
+ * otherwise top-level threads named "master" are, but not forks or threads under a coordinator.
+ * Threads another agent drives never are. The provider's capability is checked separately.
+ */
+export function threadWantsRemoteControl(
+  thread: Pick<OrchestrationV2AppThread, "title" | "lineage" | "remoteControl"> & {
+    readonly delegatedFrom?: OrchestrationV2AppThread["delegatedFrom"] | null;
+    readonly coordination?: unknown;
+    readonly archivedAt: unknown;
+    readonly deletedAt?: unknown;
+  },
+): boolean {
+  if (thread.archivedAt != null || thread.deletedAt != null || isDelegatedAppThread(thread)) {
+    return false;
+  }
+  return (
+    thread.remoteControl ??
+    (thread.lineage.relationshipToParent === null &&
+      thread.coordination == null &&
+      /\bmaster\b/iu.test(thread.title))
+  );
+}
 
 /** Provider-native children cannot receive messages; T3 delegate_task children can. */
 export function isProviderNativeSubagentThread(thread: {
@@ -862,8 +892,11 @@ export type OrchestrationV2GoalCommand =
 export function parseGoalCommand(message: {
   readonly text: string;
   readonly attachments?: ReadonlyArray<unknown> | undefined;
+  readonly creationSource?: OrchestrationV2CreationSource | undefined;
 }): OrchestrationV2GoalCommand | null {
   if ((message.attachments?.length ?? 0) > 0) return null;
+  // The provider already ran this text as a plain prompt.
+  if (message.creationSource === "provider") return null;
   const match = /^\/goal(?:\s+([\s\S]*))?$/u.exec(message.text.trim());
   if (match === null) return null;
   const argument = (match[1] ?? "").trim();
@@ -1325,6 +1358,25 @@ export const OrchestrationV2CheckpointScope = Schema.Struct({
 });
 export type OrchestrationV2CheckpointScope = typeof OrchestrationV2CheckpointScope.Type;
 
+/**
+ * Whether the provider's own apps can reach this session right now. `reason` is a string because
+ * clients already released reject a literal they do not know.
+ */
+export const OrchestrationV2RemoteControlStatus = Schema.Struct({
+  state: Schema.Literals(["connecting", "connected", "failed"]),
+  /** Why it failed: `in_use`, `signed_out`, `unsupported`, `managed` or `error`. */
+  reason: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  /** Where the provider's web app opens the session. */
+  url: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+});
+export type OrchestrationV2RemoteControlStatus = typeof OrchestrationV2RemoteControlStatus.Type;
+
+/** Trying again cannot help: the CLI lacks the feature, or an administrator turned it off. */
+export const isPermanentRemoteControlFailure = (
+  status: OrchestrationV2RemoteControlStatus | undefined,
+): boolean =>
+  status?.state === "failed" && (status.reason === "unsupported" || status.reason === "managed");
+
 export const OrchestrationV2ProviderSession = Schema.Struct({
   id: ProviderSessionId,
   driver: ProviderDriverKind,
@@ -1348,6 +1400,8 @@ export const OrchestrationV2ProviderSession = Schema.Struct({
   startupPhase: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
   /** Set by a session that serves several threads: the one thread whose start the phase describes. */
   startupPhaseThreadId: Schema.optionalKey(ThreadId),
+  /** Absent while Remote Control is off. */
+  remoteControl: Schema.optionalKey(OrchestrationV2RemoteControlStatus),
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
   lastError: Schema.NullOr(Schema.String),
@@ -2923,6 +2977,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   coordination: Schema.optional(Schema.NullOr(OrchestrationV2ThreadCoordination)),
+  remoteControl: Schema.optional(Schema.NullOr(Schema.Boolean)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3015,6 +3070,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
   coordination: OrchestrationV2ThreadShell.fields.coordination,
+  remoteControl: OrchestrationV2ThreadShell.fields.remoteControl,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3914,6 +3970,8 @@ export const OrchestrationV2Command = Schema.Union([
     /** Reject unless no message or run has landed on this thread. */
     expectedEmpty: Schema.optional(Schema.Boolean),
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
+    /** Remote Control on or off for this thread; null returns it to the default rule. */
+    remoteControl: Schema.optional(Schema.NullOr(Schema.Boolean)),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   }),

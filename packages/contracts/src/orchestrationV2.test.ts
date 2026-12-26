@@ -28,6 +28,7 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
+  threadWantsRemoteControl,
   withMessageSenderNote,
 } from "./orchestrationV2.ts";
 
@@ -761,6 +762,42 @@ describe("thread stream text-delta contract", () => {
       threadId: ThreadId.make("thread-1"),
       acceptTextDeltas: true,
     });
+  });
+});
+
+describe("threadWantsRemoteControl", () => {
+  const master = {
+    title: "Garden Master",
+    lineage: {
+      parentThreadId: null,
+      relationshipToParent: null,
+      rootThreadId: ThreadId.make("thread-1"),
+    },
+    archivedAt: null,
+  };
+  // Remote Control lets a phone run commands on this machine, so each row is a permission rule.
+  it.each([
+    ["a top-level master", {}, true],
+    ["another title", { title: "Mastering CSS" }, false],
+    ["another title turned on", { title: "Workshop", remoteControl: true }, true],
+    ["a master turned off", { remoteControl: false }, false],
+    ["a thread under a coordinator", { coordination: {} }, false],
+    [
+      "a master's fork",
+      { lineage: { ...master.lineage, relationshipToParent: "fork" as const } },
+      false,
+    ],
+    ["an archived master", { archivedAt: "2026-01-01", remoteControl: true }, false],
+    [
+      "a subagent turned on",
+      {
+        lineage: { ...master.lineage, relationshipToParent: "subagent" as const },
+        remoteControl: true,
+      },
+      false,
+    ],
+  ])("%s", (_name, change, expected) => {
+    expect(threadWantsRemoteControl({ ...master, ...change })).toBe(expected);
   });
 });
 

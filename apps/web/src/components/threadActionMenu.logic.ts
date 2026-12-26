@@ -16,6 +16,9 @@ export type ThreadActionMenuId =
   | "unpin"
   | "settle"
   | "unsettle"
+  | "remote-control"
+  | "remote-control:on"
+  | "remote-control:off"
   | "auto-settle"
   | "auto-settle:enabled"
   | "auto-settle:disabled"
@@ -129,6 +132,8 @@ export interface ThreadActionMenuState {
   readonly isPinned: boolean;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
+  /** Absent where the thread's provider has no Remote Control. */
+  readonly remoteControl?: { readonly enabled: boolean };
   readonly isSnoozed: boolean;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
@@ -728,6 +733,27 @@ export function buildThreadActionMenuItems(
             label: resolve(msg("Turn into project")),
             icon: "folder-plus",
             disabled: state.isRunning,
+          },
+        ]
+      : []),
+    ...(state.remoteControl
+      ? [
+          {
+            id: "remote-control" as const,
+            label: resolve(msg("Remote Control")),
+            icon: "smartphone",
+            children: [
+              {
+                id: "remote-control:on" as const,
+                label: resolve(msg({ context: "Remote Control on for this thread" })`On`),
+                checked: state.remoteControl.enabled,
+              },
+              {
+                id: "remote-control:off" as const,
+                label: resolve(msg({ context: "Remote Control off for this thread" })`Off`),
+                checked: !state.remoteControl.enabled,
+              },
+            ],
           },
         ]
       : []),

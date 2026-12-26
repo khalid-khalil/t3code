@@ -201,6 +201,7 @@
     "./state/thread-workflows": "./src/state/threadWorkflows.ts",
     "./state/composer-dispatch": "./src/state/composerDispatch.ts",
     "./state/context-window": "./src/state/contextWindow.ts",
+    "./state/remote-control": "./src/state/remoteControl.ts",
     "./state/session-insights": "./src/state/sessionInsights.ts",
     "./state/thread-subagents": "./src/state/threadSubagents.ts",
     "./state/thread-undo": "./src/state/threadUndo.ts",
